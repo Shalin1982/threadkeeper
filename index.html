@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ThreadKeeper – Text message evidence organiser</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand"><span class="logo" aria-hidden="true">✉</span> ThreadKeeper <span class="case-name" id="caseNameBadge"></span></div>
+    <nav class="tabs" role="tablist">
+      <button class="tab active" data-view="conversations" role="tab">Conversations</button>
+      <button class="tab" data-view="timeline" role="tab">Timeline</button>
+      <button class="tab" data-view="evidence" role="tab">Evidence <span class="pill" id="starCount">0</span></button>
+      <button class="tab" data-view="sources" role="tab">Sources</button>
+    </nav>
+    <div class="actions">
+      <button class="btn" id="btnCase">Case details</button>
+      <button class="btn" id="btnExport">Export</button>
+      <button class="btn primary" id="btnImport">Import messages</button>
+    </div>
+  </header>
+
+  <!-- Welcome / empty state -->
+  <section id="welcome" class="welcome hidden">
+    <h1>Download and organise your text messages</h1>
+    <p class="lead">ThreadKeeper reads your iMessages, SMS, WhatsApp chats and call history, lets you search, star and tag what matters, and exports clean, dated PDF and spreadsheet records for lawyers, courts, tribunals, landlords or insurers.</p>
+    <p class="privacy">🔒 Everything happens on this computer. Your messages are never uploaded anywhere.</p>
+    <div class="cards">
+      <div class="card">
+        <h3>iPhone (iMessage, SMS, WhatsApp, calls)</h3>
+        <ol>
+          <li>Connect the iPhone to your computer with a cable and tap <b>Trust</b>.</li>
+          <li><b>Windows:</b> open the <b>Apple Devices</b> app (or iTunes). <b>Mac:</b> open <b>Finder</b> and click the iPhone in the sidebar.</li>
+          <li>Choose <b>Back up all of the data on your iPhone to this computer</b>. Leave <b>Encrypt local backup</b> unticked.</li>
+          <li>Click <b>Back Up Now</b> and wait for it to finish.</li>
+          <li>Click <b>Import messages</b> → <b>Choose iPhone backup folder</b> and pick the backup folder:
+            <ul>
+              <li><b>Windows (Apple Devices / Microsoft Store iTunes):</b> <code>C:\Users\<i>you</i>\Apple\MobileSync\Backup</code></li>
+              <li><b>Windows (older iTunes):</b> <code>C:\Users\<i>you</i>\AppData\Roaming\Apple Computer\MobileSync\Backup</code></li>
+              <li><b>Mac:</b> <code>~/Library/Application Support/MobileSync/Backup</code> (press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> in the picker and paste it)</li>
+            </ul>
+          </li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3>Android (SMS, MMS, calls)</h3>
+        <ol>
+          <li>Install the free <b>SMS Backup &amp; Restore</b> app (by SyncTech) from Google Play.</li>
+          <li>Back up <b>Messages</b> and <b>Call logs</b>, and choose to save to your phone, Google Drive or email.</li>
+          <li>Copy the <code>sms-….xml</code> and <code>calls-….xml</code> files to this computer.</li>
+          <li>Click <b>Import messages</b> → <b>Choose files</b> and pick them.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3>WhatsApp (any phone)</h3>
+        <ol>
+          <li>Open the chat in WhatsApp, tap the contact or group name.</li>
+          <li>Tap <b>Export chat</b> and choose <b>Attach media</b> to include photos.</li>
+          <li>Save or email the <code>.zip</code> (or <code>.txt</code>) to this computer.</li>
+          <li>Click <b>Import messages</b> → <b>Choose files</b> and pick it.</li>
+        </ol>
+        <p class="muted">On iPhone, WhatsApp chats are also read automatically from the iPhone backup.</p>
+      </div>
+    </div>
+    <p><button class="btn primary big" id="btnImport2">Import messages</button></p>
+  </section>
+
+  <!-- Conversations -->
+  <section id="view-conversations" class="view hidden">
+    <aside class="sidebar">
+      <div class="sidebar-tools">
+        <input type="search" id="convSearch" placeholder="Search names, numbers or message text">
+        <select id="convKind">
+          <option value="">All apps</option>
+          <option value="imessage">iMessage &amp; SMS (iPhone)</option>
+          <option value="android">SMS &amp; MMS (Android)</option>
+          <option value="whatsapp">WhatsApp</option>
+        </select>
+      </div>
+      <div id="convList" class="conv-list"></div>
+    </aside>
+    <section class="thread">
+      <div class="thread-head" id="threadHead"></div>
+      <div class="thread-filters" id="threadFilters">
+        <label>From <input type="date" id="fFrom"></label>
+        <label>To <input type="date" id="fTo"></label>
+        <input type="search" id="fText" placeholder="Search in this conversation">
+        <label class="chk"><input type="checkbox" id="fStarred"> Starred only</label>
+        <select id="fTag"><option value="">Any tag</option></select>
+        <button class="btn small" id="fClear">Clear</button>
+        <span class="count" id="threadCount"></span>
+      </div>
+      <div class="messages" id="messages"></div>
+    </section>
+    <aside class="detail" id="detail"></aside>
+  </section>
+
+  <!-- Timeline -->
+  <section id="view-timeline" class="view hidden">
+    <div class="tl-filters">
+      <label>Person <select id="tlPerson"><option value="">Everyone</option></select></label>
+      <label>From <input type="date" id="tlFrom"></label>
+      <label>To <input type="date" id="tlTo"></label>
+      <input type="search" id="tlText" placeholder="Search text">
+      <label class="chk"><input type="checkbox" id="tlMsgs" checked> Messages</label>
+      <label class="chk"><input type="checkbox" id="tlCalls" checked> Calls</label>
+      <label class="chk"><input type="checkbox" id="tlStarred"> Starred only</label>
+      <span class="count" id="tlCount"></span>
+    </div>
+    <div class="tl-body">
+      <div class="messages timeline" id="timeline"></div>
+      <aside class="detail" id="tlDetail"></aside>
+    </div>
+  </section>
+
+  <!-- Evidence -->
+  <section id="view-evidence" class="view hidden">
+    <div class="tl-filters">
+      <span>Starred messages and calls, numbered in date order. Exhibit numbers appear on every export.</span>
+      <select id="evTag"><option value="">Any tag</option></select>
+      <span class="count" id="evCount"></span>
+    </div>
+    <div class="tl-body">
+      <div class="messages timeline" id="evidence"></div>
+      <aside class="detail" id="evDetail"></aside>
+    </div>
+  </section>
+
+  <!-- Sources -->
+  <section id="view-sources" class="view hidden">
+    <div class="sources-wrap">
+      <h2>Imported sources</h2>
+      <p class="muted">Each import is recorded with its date and a SHA-256 fingerprint of the original database, so you can show the records were not altered. Importing the same phone again adds new messages without duplicating old ones.</p>
+      <div id="sourceList"></div>
+      <h2>Storage</h2>
+      <p id="storageInfo" class="muted"></p>
+      <p><button class="btn danger" id="btnWipe">Delete all ThreadKeeper data from this computer</button></p>
+    </div>
+  </section>
+</div>
+
+<!-- Import dialog -->
+<dialog id="dlgImport" class="dlg">
+  <h2>Import messages</h2>
+  <div class="drop" id="dropZone">
+    <p><b>Drop files here</b>, or choose below.</p>
+    <div class="row">
+      <label class="btn primary">Choose iPhone backup folder<input type="file" id="inFolder" webkitdirectory directory hidden></label>
+      <label class="btn">Choose files<input type="file" id="inFiles" multiple accept=".zip,.txt,.xml,.db,.sqlite,.sqlitedb,.storedata" hidden></label>
+    </div>
+    <p class="muted small">Folder: an iPhone backup (or the whole Backup folder). Files: WhatsApp exports (.zip/.txt), Android SMS Backup &amp; Restore (.xml), or a copied sms.db / ChatStorage.sqlite.</p>
+  </div>
+  <div id="importLog" class="log"></div>
+  <div class="dlg-actions"><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<!-- Generic chooser -->
+<dialog id="dlgChoose" class="dlg">
+  <h2 id="chooseTitle"></h2>
+  <p id="chooseText" class="muted"></p>
+  <div id="chooseOptions" class="choose-options"></div>
+  <div class="dlg-actions"><button class="btn" id="chooseSkip">None of these</button></div>
+</dialog>
+
+<!-- Case details -->
+<dialog id="dlgCase" class="dlg">
+  <h2>Case details</h2>
+  <p class="muted">Printed at the top of every export.</p>
+  <form method="dialog" id="caseForm" class="form">
+    <label>Case or matter name <input name="caseTitle" placeholder="e.g. Smith v Jones – rental bond dispute"></label>
+    <label>Your name (shown instead of “Me”) <input name="myName" placeholder="Me"></label>
+    <label>Prepared for <input name="preparedFor" placeholder="e.g. QCAT / my solicitor"></label>
+    <label>Reference number <input name="reference" placeholder="optional"></label>
+    <div class="dlg-actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>
+  </form>
+</dialog>
+
+<!-- Export -->
+<dialog id="dlgExport" class="dlg wide">
+  <h2>Export</h2>
+  <form method="dialog" id="exportForm" class="form">
+    <fieldset>
+      <legend>What to export</legend>
+      <label class="chk"><input type="radio" name="scope" value="view" checked> <span id="exScopeView">What is shown now</span></label>
+      <label class="chk"><input type="radio" name="scope" value="starred"> <span id="exScopeStar">Starred evidence only</span></label>
+    </fieldset>
+    <div class="grid2">
+      <label>From <input type="date" name="from"></label>
+      <label>To <input type="date" name="to"></label>
+    </div>
+    <fieldset>
+      <legend>PDF layout</legend>
+      <label class="chk"><input type="radio" name="layout" value="bubbles" checked> Chat bubbles (looks like the phone)</label>
+      <label class="chk"><input type="radio" name="layout" value="table"> Table (date, time, sender, message)</label>
+    </fieldset>
+    <fieldset>
+      <legend>Include</legend>
+      <label class="chk"><input type="checkbox" name="images" checked> Pictures</label>
+      <label class="chk"><input type="checkbox" name="notes" checked> My notes and tags</label>
+      <label class="chk"><input type="checkbox" name="numbers" checked> Message numbers</label>
+      <label class="chk"><input type="checkbox" name="receipts"> Delivered / read times</label>
+      <label class="chk"><input type="checkbox" name="cover" checked> Cover page with source fingerprints</label>
+    </fieldset>
+    <p class="muted small">PDF opens your browser's print window: choose <b>Save as PDF</b> as the printer.</p>
+    <div class="dlg-actions">
+      <button class="btn" value="cancel" formnovalidate>Cancel</button>
+      <button class="btn" value="csv">Spreadsheet (CSV)</button>
+      <button class="btn primary" value="pdf">PDF</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Progress overlay -->
+<div id="busy" class="busy hidden"><div class="busy-box"><div class="spinner"></div><div id="busyText">Working…</div></div></div>
+<div id="toast" class="toast hidden"></div>
+<div id="print-root"></div>
+
+<script src="vendor/sql-wasm-binary.js"></script>
+<script src="vendor/sql-wasm.js"></script>
+<script src="js/util.js"></script>
+<script src="js/store.js"></script>
+<script src="js/zip.js"></script>
+<script src="js/importers.js"></script>
+<script src="js/export.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
