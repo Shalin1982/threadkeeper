@@ -705,7 +705,7 @@
 
   async function runImport(task) {
     try {
-      await store.persist();
+      store.persist(); // not awaited: Firefox asks the user about persistent storage, and an import must not stall on that prompt
       const res = await task((t) => busy(t));
       busy(null);
       if (!(await chooseWhatToImport(res))) { importLog(`${res.source.name}: import cancelled. Nothing from it was saved.`, 'warn'); return; }
