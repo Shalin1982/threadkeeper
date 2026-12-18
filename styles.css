@@ -243,6 +243,13 @@ i.them, .pbar.them { background: #c2410c; }
 i.me, .pbar.me { background: #1f5fbf; }
 i.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
 .bf { color: #8a3b00; }
+.stopbox { border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px 10px; margin: 12px 0; background: #fafbfc; }
+.stopcand { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
+.stopcand .ractions { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; white-space: normal; }
+.stopmanual { margin-top: 10px; }
+.stopmanual .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.stopmanual input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; min-width: 0; }
+.stopmanual #stopManualHow { flex: 1 1 220px; }
 .inclist .inc { border-left: 3px solid var(--accent); padding: 6px 10px; margin: 6px 0; background: #fafbfc; border-radius: 0 8px 8px 0; }
 .brief-opts { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
 .brief-opts p { width: 100%; }

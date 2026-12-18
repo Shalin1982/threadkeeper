@@ -4,7 +4,7 @@
   const { esc, fmt, legal, store, isViewableImage } = window.TK;
   const { CATEGORIES, LAWS, byId } = legal;
   let A = null; // API from app.js
-  const C = { open: null, show: 'suggested', limit: 50, scanCache: null, scanKey: '' };
+  const C = { open: null, show: 'suggested', limit: 50, scanCache: null, scanKey: '', stopLimit: 5 };
   const $ = (id) => document.getElementById(id);
 
   /* ------------------------------------------------------------ who is the other party */
@@ -16,6 +16,31 @@
     if (c.otherName) return c.otherName;
     const k = [...otherKeys()][0];
     return k ? A.nameOf(k) : 'the other party';
+  }
+
+  /** When the user asked for contact to stop. Only ever a date the user confirmed: a message they picked, or a date they typed. */
+  function stopInfo() {
+    const c = ci();
+    if (c.stopItemId) {
+      const it = A.getItem(c.stopItemId);
+      if (it) return { ts: it.ts, item: it };
+    }
+    if (c.stopManual) {
+      const t = new Date(c.stopManual).getTime();
+      if (!isNaN(t)) return { ts: t, how: c.stopHow || '' };
+    }
+    return null;
+  }
+
+  /** Options for the contact pattern analysis, built in one place so the screen and the brief always agree. */
+  function analysisOpts() {
+    const c = ci();
+    const stop = stopInfo();
+    return {
+      order: { served: c.orderType && c.orderType !== 'None' ? c.orderServed : null },
+      confirmed: new Map([...A.S.ann].filter(([, a]) => (a.cats || []).length).map(([id, a]) => [id, a.cats])),
+      stopTs: stop ? stop.ts : null,
+    };
   }
 
   /** Conversations with the other party: one-to-one threads with them, and groups they are in. */
@@ -320,9 +345,8 @@
 
   function patternsHtml() {
     const items = partyItems();
-    const confirmed = new Map([...A.S.ann].filter(([, a]) => (a.cats || []).length).map(([id, a]) => [id, a.cats]));
     const c = ci();
-    const an = legal.analyse(items, isTheirs, { order: { served: c.orderType && c.orderType !== 'None' ? c.orderServed : null }, confirmed });
+    const an = legal.analyse(items, isTheirs, analysisOpts());
     C.lastAnalysis = an;
     const name = esc(otherName());
     const days = an.first ? Math.max(1, Math.round((an.last - an.first) / legal.DAY)) : 1;
@@ -334,13 +358,13 @@
       [an.bursts.length.toLocaleString(), 'message bursts', '5 or more in a row without a reply'],
       [an.callBursts.length.toLocaleString(), 'call bursts', '3 or more calls within 30 minutes'],
     ];
-    if (an.firstStop) tiles.push([an.afterStop.length.toLocaleString(), 'contacts after you asked them to stop', `first asked ${fmt.shortDate(an.firstStop.ts)}`]);
+    if (an.stop) tiles.push([an.afterStop.length.toLocaleString(), 'contacts after you asked them to stop', `you asked on ${fmt.shortDate(an.stop.ts)}`]);
     if (c.orderServed && c.orderType && c.orderType !== 'None') tiles.push([an.orderContacts.length.toLocaleString(), 'contacts since the order was served', describeOrder(c)]);
     const max = Math.max(1, ...an.monthList.map((m) => Math.max(m.theirs, m.mine)));
     const monthName = (k) => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
     return `<div class="tiles">${tiles.map(([n, l, s]) => `<div class="tile"><b>${n}</b><span>${l}</span>${s ? `<small>${esc(s)}</small>` : ''}</div>`).join('')}</div>
       ${an.trend ? `<p>Over the last three months, confirmed concerning behaviour is <b>${an.trend}</b> compared with the three months before.</p>` : ''}
-      ${an.firstStop ? `<p>You asked ${name} to stop contacting you on <b>${esc(fmt.dateTime(an.firstStop.ts))}</b>. Since then there have been <b>${an.afterStop.length}</b> messages or calls from them. Under Queensland law, repeatedly contacting someone without their consent is an example of emotional or psychological abuse (DFVP Act s 11).</p>` : '<p class="muted small">No message from you asking them to stop contact was found (for example “stop contacting me”, “leave me alone”, “contact me only through my lawyer”).</p>'}
+      ${stopHtml(an)}
       ${c.orderServed && c.orderType && c.orderType !== 'None' && an.orderContacts.length ? `<p class="warnc">${an.orderContacts.length} messages or calls from ${name} are dated on or after the day the order was served. Whether any of them breach the order depends on its exact conditions (for example, contact may be allowed to arrange children). Ask your solicitor or police to check them against the order (DFVP Act s 177).</p>` : ''}
       <h3>Messages each month</h3>
       <div class="bars">${an.monthList.map((m) => `<div class="bar"><span class="bl">${esc(monthName(m.month))}</span>
@@ -348,6 +372,33 @@
         <span class="bt"><i class="me" style="width:${(m.mine / max) * 100}%"></i></span><span class="bn">${m.mine}</span>
         <span class="bf">${m.flagged ? `${m.flagged} confirmed` : ''}${m.calls ? ` · ${m.calls} calls` : ''}</span></div>`).join('')}</div>
       <p class="small"><i class="key them"></i> ${name} <i class="key me"></i> you</p>`;
+  }
+
+  /** "Contact after you asked them to stop": shows candidates and waits for the user to confirm one. Nothing is counted before that. */
+  function stopHtml(an) {
+    const name = esc(otherName());
+    const stop = stopInfo();
+    let h = '<div class="stopbox"><h3>Contact after you asked them to stop</h3>';
+    if (stop) {
+      const ex = stop.item ? A.S.exhibits.get(stop.item.id) : null;
+      const src = stop.item ? `your message of that date${ex ? `, exhibit E${ex}` : ''}` : stop.how ? `as you recorded: ${esc(stop.how)}` : 'a date you entered yourself';
+      h += `<p>You confirmed that you asked ${name} to stop contacting you on <b>${esc(fmt.dateTime(stop.ts))}</b> (${src}). Since then there have been <b>${an.afterStop.length.toLocaleString()}</b> messages or calls from them.</p>
+        ${stop.item ? `<div class="stopcand"><span class="muted small">${esc(fmt.dateTime(stop.item.ts))}</span><div>${esc(stop.item.text || '')}</div></div>` : ''}
+        <p class="small muted">Repeated contact without consent can be an example of emotional or psychological abuse (DFVP Act s 11). Whether it is depends on the circumstances, for example contact that was needed to arrange time with children. Your solicitor can advise.</p>
+        <p><button class="btn small" data-stopclear="1">Change or remove this date</button></p>`;
+    } else {
+      const cands = an.stopRequests.map(A.getItem).filter(Boolean).sort((a, b) => b.ts - a.ts);
+      h += `<p>Nothing is counted here until you confirm when you asked ${name} to stop. ThreadKeeper never picks the date for you, because words like “leave me alone” are often said in passing.</p>`;
+      if (cands.length) {
+        h += `<p class="small muted">${cands.length} message${cands.length > 1 ? 's' : ''} of yours might be a request to stop contact (newest first). Read ${cands.length > 1 ? 'them' : 'it'} and choose the one that really was, if any.</p>`
+          + cands.slice(0, C.stopLimit).map((it) => `<div class="stopcand" data-rid="${esc(it.id)}"><span class="muted small">${esc(fmt.dateTime(it.ts))} · ${esc(A.convTitle(A.S.convs.get(it.convId)))}</span><div>${esc((it.text || '').slice(0, 400))}${(it.text || '').length > 400 ? '…' : ''}</div>
+            <div class="ractions"><button class="btn small" data-stopuse="1">This is when I asked them to stop</button><button class="btn small" data-stopgoto="1">Open in conversation</button></div></div>`).join('')
+          + (cands.length > C.stopLimit ? `<p><button class="btn small" data-stopmore="1">Show more (${cands.length - C.stopLimit} left)</button></p>` : '');
+      } else h += '<p class="small muted">No message of yours with wording like “stop contacting me” or “contact me only through my lawyer” was found.</p>';
+      h += `<div class="stopmanual"><span class="small">Or enter it yourself, for example if you asked in person or through a solicitor:</span>
+        <div class="row"><input type="datetime-local" id="stopManualWhen" aria-label="Date and time you asked"><input id="stopManualHow" placeholder="How you asked, e.g. by solicitor’s letter" aria-label="How you asked"><button class="btn small" id="stopManualSave" type="button">Use this date</button></div></div>`;
+    }
+    return h + '</div>';
   }
 
   /* ------------------------------------------------------------ solicitor brief */
@@ -413,7 +464,10 @@
     const period = exItems.length ? `${fmt.shortDate(exItems[0].ts)} to ${fmt.shortDate(exItems[exItems.length - 1].ts)}` : '';
     const usedCats = CATEGORIES.filter((cat) => exItems.some((it) => confirmedCats(it.id).includes(cat.id)) || incidentsSorted().some((i) => (i.cats || []).includes(cat.id)));
     const lawIds = [...new Set(usedCats.flatMap((x) => x.laws).concat(['fla121']))];
-    const an = keys.size && opt.patterns ? legal.analyse(partyItems(), isTheirs, { order: { served: c.orderType && c.orderType !== 'None' ? c.orderServed : null }, confirmed: new Map([...A.S.ann].filter(([, a]) => (a.cats || []).length).map(([id, a]) => [id, a.cats])) }) : null;
+    const an = keys.size && opt.patterns ? legal.analyse(partyItems(), isTheirs, analysisOpts()) : null;
+    const stop = stopInfo();
+    const stopEx = stop && stop.item ? A.S.exhibits.get(stop.item.id) : null;
+    const stopRef = !stop ? '' : stop.item ? ` (my message of that date${stopEx ? `, exhibit E${stopEx}` : ''})` : stop.how ? ` (${esc(stop.how)})` : '';
     let sec = 0;
     const S = (t) => `<h2 class="b-h2">${++sec}. ${esc(t)}</h2>`;
 
@@ -458,7 +512,7 @@
       ${sumRows ? `<table class="b-table"><thead><tr><th>Type of behaviour</th><th>Items</th><th>Period</th><th>Exhibits</th><th>May be relevant to</th></tr></thead><tbody>${sumRows}</tbody></table>` : '<p>No behaviour categories have been confirmed yet.</p>'}
       ${an ? `<ul class="b-list">
         <li>${an.theirs.toLocaleString()} messages from ${esc(name)} and ${an.mine.toLocaleString()} from me${an.first ? ` between ${esc(fmt.shortDate(an.first))} and ${esc(fmt.shortDate(an.last))}` : ''}.</li>
-        ${an.firstStop ? `<li>I asked ${esc(name)} to stop contacting me on ${esc(fmt.dateTime(an.firstStop.ts))}. After that there were ${an.afterStop.length} messages or calls from them.</li>` : ''}
+        ${an.stop ? `<li>I asked ${esc(name)} to stop contacting me on ${esc(fmt.dateTime(an.stop.ts))}${stopRef}. After that there were ${an.afterStop.length} messages or calls from them.</li>` : ''}
         ${an.orderContacts.length ? `<li>${an.orderContacts.length} messages or calls from ${esc(name)} are dated on or after the protection order was served (${esc(describeOrder(c))}). Whether these breach the order depends on its conditions.</li>` : ''}
         ${an.lateNight.length ? `<li>${an.lateNight.length} messages from ${esc(name)} were sent between 11pm and 5am.</li>` : ''}
         ${an.bursts.length ? `<li>${an.bursts.length} times ${esc(name)} sent 5 or more messages in a row without a reply from me (largest: ${Math.max(...an.bursts.map((b) => b.count))} messages).</li>` : ''}
@@ -591,6 +645,21 @@
         A.busy('Updating…');
         for (const { it } of r.suggested) await setCat(it.id, t.dataset.bulk, true);
         A.busy(null); render(); return;
+      }
+      const sc = t.closest('.stopcand');
+      if (sc && t.dataset.stopuse) {
+        await A.saveCaseInfo({ stopItemId: sc.dataset.rid, stopManual: '', stopHow: '' });
+        if (!(A.annOf(sc.dataset.rid) || {}).star) await A.saveAnn(sc.dataset.rid, { star: true }); // so the solicitor can read the request itself
+        render(); return;
+      }
+      if (sc && t.dataset.stopgoto) { A.openItem(sc.dataset.rid); return; }
+      if (t.dataset.stopmore) { C.stopLimit += 10; render(); return; }
+      if (t.dataset.stopclear) { await A.saveCaseInfo({ stopItemId: '', stopManual: '', stopHow: '' }); render(); return; }
+      if (t.id === 'stopManualSave') {
+        const when = $('stopManualWhen').value;
+        if (!when) { A.toast('Enter the date and time you asked first.'); return; }
+        await A.saveCaseInfo({ stopItemId: '', stopManual: when, stopHow: $('stopManualHow').value.trim() });
+        render(); return;
       }
       if (t.id === 'caseEdit') { A.openCaseDialog(); return; }
       if (t.id === 'incNew') { const inc = await editIncident(newIncidentFrom(null)); if (inc) render(); return; }

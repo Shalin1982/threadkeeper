@@ -213,7 +213,11 @@
     },
   ];
 
-  /** Your own messages asking for contact to stop (used for the "contact after a request to stop" pattern). */
+  /**
+   * Wording in your own messages that MIGHT be a request for contact to stop. These are only candidates
+   * shown to the user: phrases like "leave me alone" are often said in passing, so the date used for the
+   * "contact after a request to stop" count is always one the user has confirmed (opts.stopTs).
+   */
   const STOP_REQUESTS = [
     W("\\b(stop|quit) (contacting|messaging|texting|calling|harassing) me\\b"), W("\\bleave me alone\\b"), W("\\b(do not|don'?t) (contact|message|text|call) me\\b"),
     W("\\b(only )?contact (me )?(only )?(through|via) (my )?(lawyer|solicitor)\\b"), W("\\bno (further )?contact\\b"), W("\\bi (do not|don'?t) want (any )?(more )?contact\\b"),
@@ -244,7 +248,7 @@
   /**
    * items: messages and calls involving the other party, sorted by time.
    * isTheirs(item) → true when the other party sent / made it.
-   * opts: { order: {served, conditions[]}, confirmed: Map id→cats[] }
+   * opts: { order: {served}, confirmed: Map id→cats[], stopTs: ms the user confirmed they asked for contact to stop }
    */
   function analyse(items, isTheirs, opts) {
     const o = opts || {};
@@ -257,7 +261,7 @@
     let callRun = [];
     const flush = () => { if (run.length >= 5) res.bursts.push({ start: run[0].ts, end: run[run.length - 1].ts, count: run.length, ids: run.map((x) => x.id) }); run = []; };
     const flushCalls = () => { if (callRun.length >= 3) res.callBursts.push({ start: callRun[0].ts, end: callRun[callRun.length - 1].ts, count: callRun.length, ids: callRun.map((x) => x.id) }); callRun = []; };
-    let firstStop = null;
+    const stopTs = typeof o.stopTs === 'number' && o.stopTs > 0 ? o.stopTs : null;
     const served = o.order && o.order.served ? new Date(o.order.served + 'T00:00:00').getTime() : null;
 
     for (const it of items) {
@@ -281,15 +285,15 @@
       } else {
         res.mine++; m.mine++;
         flush();
-        if (isStopRequest(it.text)) { res.stopRequests.push(it.id); if (!firstStop) firstStop = it; }
+        if (!it._call && isStopRequest(it.text)) res.stopRequests.push(it.id); // candidates for the user to confirm
       }
-      if (theirs && firstStop && it.ts > firstStop.ts) res.afterStop.push(it.id);
+      if (theirs && stopTs && it.ts > stopTs) res.afterStop.push(it.id);
       if (theirs && served && it.ts >= served) res.orderContacts.push(it.id);
       const cats = o.confirmed && o.confirmed.get(it.id);
       if (cats && cats.length) m.flagged++;
     }
     flush(); flushCalls();
-    res.firstStop = firstStop ? { id: firstStop.id, ts: firstStop.ts } : null;
+    res.stop = stopTs ? { ts: stopTs } : null;
     res.monthList = [...res.months.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => Object.assign({ month: k }, v));
 
     // Escalation: compare flagged behaviour in the most recent three months with the three before.

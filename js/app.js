@@ -467,6 +467,13 @@
     renumber();
   }
 
+  /** Case details are merged, never replaced, so answers given in the case builder survive saving the Case details form. */
+  async function saveCaseInfo(patch) {
+    S.caseInfo = Object.assign({}, S.caseInfo, patch);
+    await store.put('settings', S.caseInfo, 'case');
+    if (window.TK.caseUI) window.TK.caseUI.invalidate();
+  }
+
   /* ------------------------------------------------------------ sources view */
 
   async function renderSources() {
@@ -774,9 +781,9 @@
         else if (el.type === 'select-multiple') info[el.name] = [...el.selectedOptions].map((o) => o.value);
         else info[el.name] = el.value.trim();
       }
-      S.caseInfo = info;
-      await store.put('settings', S.caseInfo, 'case');
-      if (window.TK.caseUI) window.TK.caseUI.invalidate();
+      // A different other party makes an earlier "asked them to stop" answer meaningless.
+      if (JSON.stringify(info.otherKeys || []) !== JSON.stringify(S.caseInfo.otherKeys || [])) Object.assign(info, { stopItemId: '', stopManual: '', stopHow: '' });
+      await saveCaseInfo(info);
       refresh();
     });
 
@@ -874,7 +881,7 @@
   window.TK.app = { S, start };
   if (window.TK.caseUI) {
     window.TK.caseUI.init({
-      S, getItem, nameOf, label, convTitle, annOf, saveAnn, attUrl, busy, toast, me, hydrate, openItem, choose, openCaseDialog,
+      S, getItem, nameOf, label, convTitle, annOf, saveAnn, saveCaseInfo, attUrl, busy, toast, me, hydrate, openItem, choose, openCaseDialog,
       refreshItem: (id) => { if (S.view !== 'case') updateItemDom(id); }, renderDetail: () => { if (S.view !== 'case') renderDetail(); },
     });
   }

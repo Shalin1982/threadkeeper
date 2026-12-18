@@ -7,6 +7,8 @@ const OUT = process.argv[2] || require('os').tmpdir() + '/threadkeeper-test';
 const F = OUT + '/fixtures';
 const APP = 'file://' + path.resolve(__dirname, '..', 'index.html');
 const flat = (s) => s.replace(/\n+/g, ' | ');
+const failed = [];
+const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!cond) failed.push(what); };
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, timezoneId: 'Australia/Brisbane', locale: 'en-AU' });
@@ -47,6 +49,15 @@ const flat = (s) => s.replace(/\n+/g, ' | ');
   console.log('SETUP', flat(await page.$eval('#caseBody .csec:nth-child(2)', (e) => e.innerText)));
   console.log('CARDS', flat(await page.$eval('#caseBody .catcards', (e) => e.innerText)));
   console.log('PATTERNS', flat(await page.$eval('#caseBody .csec:nth-child(4)', (e) => e.innerText)));
+  // The "asked them to stop" date is never picked automatically: nothing is counted until the user confirms one.
+  const pat0 = flat(await page.$eval('#caseBody .csec:nth-child(4)', (e) => e.innerText));
+  check(/Nothing is counted here until you confirm/.test(pat0), 'no stop count before the user confirms a date');
+  check(!/contacts after you asked them to stop/.test(pat0), 'no "after you asked them to stop" tile before confirmation');
+  await page.click('.stopcand:has-text("Only contact me through my lawyer") [data-stopuse]');
+  await page.waitForTimeout(300);
+  const pat1 = flat(await page.$eval('#caseBody .csec:nth-child(4)', (e) => e.innerText));
+  console.log('STOP CONFIRMED', pat1.slice(0, 600));
+  check(/11 \| contacts after you asked them to stop/.test(pat1), '11 contacts counted after the confirmed stop date');
   await page.screenshot({ path: OUT + '/case-overview.png', fullPage: true });
 
   // Review threats: confirm the first suggestion
@@ -137,5 +148,7 @@ const flat = (s) => s.replace(/\n+/g, ' | ');
   console.log('EXIT URL', page.url().slice(0, 60));
 
   console.log('ERRORS', errs);
+  console.log(failed.length ? `FAILED CHECKS: ${failed.length}` : 'ALL CHECKS PASSED');
+  if (failed.length || errs.length) process.exitCode = 1;
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(1); });
