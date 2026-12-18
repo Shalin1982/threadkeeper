@@ -115,6 +115,14 @@
     res.source.counts = Object.assign(res.source.counts || {}, { messages: msgs.length, calls: calls.length, conversations: res.conversations.length, attachments: res.attachments.size, newMessages: newMsgs, newCalls });
     res.source.importedAt = now;
     res.source.warnings = res.warnings;
+    const before = S.sources.find((s) => s.id === res.source.id);
+    if (before && !before.selection) delete res.source.selection;
+    else if (before && res.source.selection) {
+      const held = new Set(S.msgs.filter((m) => m.sourceId === res.source.id).map((m) => m.id));
+      for (const m of msgs) held.add(m.id);
+      const heldConvs = new Set(S.msgs.filter((m) => m.sourceId === res.source.id).map((m) => m.convId).concat(msgs.map((m) => m.convId)));
+      Object.assign(res.source.selection, { messages: held.size, conversations: heldConvs.size });
+    }
     await store.put('sources', res.source);
 
     for (const [id, a] of res.attachments) S.session.set(id, a);
@@ -483,6 +491,7 @@
       return `<div class="source"><h4>${esc(s.name)}</h4>
         <div class="muted small">Imported ${esc(fmt.iso(s.importedAt))}${d.backupDate ? ` · backup made ${esc(d.backupDate)}` : ''}${d.phone ? ` · phone ${esc(d.phone)}` : ''}</div>
         <div>${(c.messages || 0).toLocaleString()} messages · ${(c.calls || 0).toLocaleString()} calls · ${(c.conversations || 0).toLocaleString()} conversations · ${(c.attachments || 0).toLocaleString()} attachments${c.contacts ? ` · ${c.contacts.toLocaleString()} contact numbers` : ''}</div>
+        ${s.selection ? `<div class="small"><b>Part of this source:</b> ${esc(exporter.selectionNote(s))}</div>` : ''}
         ${Object.entries(s.sha256 || {}).filter(([, h]) => h).map(([f, h]) => `<div class="hash">SHA-256 ${esc(f)}: ${esc(h)}</div>`).join('')}
         ${(s.warnings || []).map((w) => `<div class="small" style="color:#8a5a00">${esc(w)}</div>`).join('')}
         <p><button class="btn small danger" data-remove-source="${esc(s.id)}">Remove this source</button></p></div>`;
@@ -629,10 +638,77 @@
     $('importLog').prepend(d);
   }
 
+  const PICK_THRESHOLD = 30; // conversations in one source before ThreadKeeper asks which people to import
+  const PICK_SHOWN = 300;    // rows drawn at once in the picker; the search box reaches the rest
+
+  /**
+   * Before anything is saved, let the user import only the people they need. A phone holds years of
+   * conversations with everyone they know; a dispute usually concerns a handful.
+   * Resolves false when the user cancels (nothing is saved), true otherwise. May cut `res` down to the chosen people.
+   */
+  function chooseWhatToImport(res) {
+    const direct = res.conversations.filter((c) => !c.isGroup && c.participants[0] && c.participants[0].key);
+    if (!direct.length || !($('inPick').checked || res.conversations.length > PICK_THRESHOLD)) return Promise.resolve(true);
+    const perConv = new Map();
+    for (const m of res.messages) perConv.set(m.convId, (perConv.get(m.convId) || 0) + 1);
+    const map = new Map();
+    for (const c of direct) {
+      const part = c.participants[0];
+      const e = map.get(part.key) || { key: part.key, raw: part.raw, n: 0 };
+      e.n += perConv.get(c.id) || 0;
+      map.set(part.key, e);
+    }
+    for (const c of res.calls) { const e = map.get(c.key); if (e) e.n += 1; }
+    const list = [...map.values()].map((e) => Object.assign(e, { name: res.names[e.key] || S.overrides.names[e.key] || S.names[e.key] || '', handle: prettyHandle(e.raw) })).sort((a, b) => b.n - a.n);
+    const ticked = new Set();
+    return new Promise((resolve) => {
+      const dlg = $('dlgPick');
+      $('pickText').textContent = `${res.source.name} holds ${res.conversations.length.toLocaleString()} conversations and ${res.messages.length.toLocaleString()} messages. Tick the people your matter is about and only their messages are saved. Nothing has been saved yet.`;
+      $('pickSearch').value = '';
+      $('pickGroups').checked = true;
+      const draw = () => {
+        const q = $('pickSearch').value.trim().toLowerCase();
+        const rows = list.filter((e) => !q || e.name.toLowerCase().includes(q) || e.handle.toLowerCase().includes(q) || e.key.includes(q.replace(/\D/g, '') || '\u0000'));
+        $('pickList').innerHTML = rows.slice(0, PICK_SHOWN).map((e) => `<label><input type="checkbox" data-key="${esc(e.key)}"${ticked.has(e.key) ? ' checked' : ''}> <span>${esc(e.name || e.handle)}${e.name ? ` <span class="muted small">${esc(e.handle)}</span>` : ''}</span><span class="n">${e.n.toLocaleString()} items</span></label>`).join('')
+          + (rows.length > PICK_SHOWN ? `<p class="muted small">${(rows.length - PICK_SHOWN).toLocaleString()} more people. Search to find them.</p>` : '') || '<p class="muted small">Nobody matches that search.</p>';
+        $('pickCount').textContent = `${ticked.size.toLocaleString()} ticked of ${list.length.toLocaleString()} people`;
+        $('pickChosen').disabled = !ticked.size;
+      };
+      const finish = (v) => { dlg.oncancel = null; dlg.close(); resolve(v); };
+      $('pickSearch').oninput = draw;
+      $('pickList').onchange = (e) => { const k = e.target.dataset.key; if (!k) return; if (e.target.checked) ticked.add(k); else ticked.delete(k); draw(); };
+      $('pickAll').onclick = () => { $('pickList').querySelectorAll('input[data-key]').forEach((el) => ticked.add(el.dataset.key)); draw(); };
+      $('pickNone').onclick = () => { ticked.clear(); draw(); };
+      $('pickCancel').onclick = () => finish(false);
+      dlg.oncancel = (e) => { e.preventDefault(); finish(false); }; // Esc means cancel, never "import everything"
+      $('pickEverything').onclick = () => finish(true);
+      $('pickChosen').onclick = () => { if (!ticked.size) return; cutToPeople(res, ticked, $('pickGroups').checked); finish(true); };
+      draw();
+      dlg.showModal();
+    });
+  }
+
+  /** Keep only the chosen people's conversations, messages, calls, attachments and names in an import result. */
+  function cutToPeople(res, keys, withGroups) {
+    const of = { conversations: res.conversations.length, messages: res.messages.length };
+    const keep = new Set(res.conversations.filter((c) => (!c.isGroup || withGroups) && c.participants.some((p) => keys.has(p.key))).map((c) => c.id));
+    res.conversations = res.conversations.filter((c) => keep.has(c.id));
+    res.messages = res.messages.filter((m) => keep.has(m.convId));
+    res.calls = res.calls.filter((c) => keys.has(c.key));
+    const attIds = new Set(res.messages.flatMap((m) => (m.atts || []).map((a) => a.id)));
+    for (const id of [...res.attachments.keys()]) if (!attIds.has(id)) res.attachments.delete(id);
+    const known = new Set(res.conversations.flatMap((c) => c.participants.map((p) => p.key)).concat(res.calls.map((c) => c.key), res.messages.map((m) => m.senderKey).filter(Boolean)));
+    res.names = Object.fromEntries(Object.entries(res.names).filter(([k]) => known.has(k)));
+    res.source.selection = { people: keys.size, groups: !!withGroups, conversations: res.conversations.length, ofConversations: of.conversations, messages: res.messages.length, ofMessages: of.messages };
+    res.warnings.push(`By your choice, only ${res.conversations.length.toLocaleString()} of the ${of.conversations.toLocaleString()} conversations in this source were imported (${res.messages.length.toLocaleString()} of ${of.messages.toLocaleString()} messages).`);
+  }
+
   async function runImport(task) {
     try {
       await store.persist();
       const res = await task((t) => busy(t));
+      busy(null);
+      if (!(await chooseWhatToImport(res))) { importLog(`${res.source.name}: import cancelled. Nothing from it was saved.`, 'warn'); return; }
       await applyImport(res, importLog);
     } catch (e) {
       console.error(e);

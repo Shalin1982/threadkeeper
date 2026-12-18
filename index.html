@@ -159,7 +159,8 @@
       <label class="btn primary">Choose iPhone backup folder<input type="file" id="inFolder" webkitdirectory directory hidden></label>
       <label class="btn">Choose files<input type="file" id="inFiles" multiple accept=".zip,.txt,.xml,.db,.sqlite,.sqlitedb,.storedata" hidden></label>
     </div>
-    <p class="muted small">Folder: an iPhone backup (or the whole Backup folder), encrypted or not. Files: WhatsApp exports (.zip/.txt), Android SMS Backup &amp; Restore (.xml), or a copied sms.db / ChatStorage.sqlite.</p>
+    <p class="muted small">Folder: an iPhone backup (or the whole Backup folder), encrypted or not. Files: WhatsApp exports (.zip/.txt), Android SMS Backup &amp; Restore (.xml), or a copied sms.db / ChatStorage.sqlite, or a Messages database copied from a Mac (chat.db).</p>
+    <label class="chk small"><input type="checkbox" id="inPick"> Let me choose which people to import. You are asked anyway when a source has more than 30 conversations.</label>
     <p class="muted small">Your browser may ask whether to “upload” the folder. That is its standard wording: ThreadKeeper only reads the files on this computer and sends nothing anywhere.</p>
   </div>
   <div id="importLog" class="log"></div>
@@ -176,6 +177,17 @@
     <p class="muted small">The password is only used on this computer to unlock the backup. It is not saved.</p>
     <div class="dlg-actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Unlock</button></div>
   </form>
+</dialog>
+
+<!-- Choose which people to import, before anything is saved -->
+<dialog id="dlgPick" class="dlg wide">
+  <h2>Choose what to import</h2>
+  <p id="pickText" class="muted"></p>
+  <input type="search" id="pickSearch" placeholder="Search names or numbers" aria-label="Search names or numbers">
+  <div class="pick-tools"><button class="btn small" id="pickAll" type="button">Tick all shown</button><button class="btn small" id="pickNone" type="button">Clear ticks</button><span id="pickCount" class="muted small"></span></div>
+  <div id="pickList" class="pick-list"></div>
+  <label class="chk small"><input type="checkbox" id="pickGroups" checked> Also import group chats the ticked people are in</label>
+  <div class="dlg-actions"><button class="btn" id="pickCancel" type="button">Cancel this import</button><button class="btn" id="pickEverything" type="button">Import everything</button><button class="btn primary" id="pickChosen" type="button">Import the ticked people</button></div>
 </dialog>
 
 <!-- Generic chooser -->

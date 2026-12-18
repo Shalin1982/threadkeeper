@@ -173,15 +173,22 @@
 
     // Messages
     const sel = [
-      'm.ROWID AS rid', col(mc, 'guid'), col(mc, 'text'), col(mc, 'attributedBody'), col(mc, 'handle_id'), col(mc, 'date'),
+      'm.ROWID AS rid', col(mc, 'guid'), col(mc, 'text'),
+      // The archived copy of the text is only needed when the text column is empty, so it is not read for every row.
+      mc.has('attributedBody') && mc.has('text') ? "CASE WHEN m.text IS NULL OR m.text = '' THEN m.attributedBody END AS attributedBody" : col(mc, 'attributedBody'),
+      col(mc, 'handle_id'), col(mc, 'date'),
       col(mc, 'date_read'), col(mc, 'date_delivered'), col(mc, 'is_from_me'), col(mc, 'service'),
       col(mc, 'associated_message_type'), col(mc, 'item_type'), col(mc, 'date_edited'), col(mc, 'date_retracted'),
       col(mc, 'other_handle'), col(mc, 'is_audio_message'), col(mc, 'subject'),
     ].join(',');
-    const all = rows(db, `SELECT ${sel} FROM message m ORDER BY m.date`);
+    // Rows are read one at a time, not gathered into one big array first, so a database of several hundred
+    // megabytes with hundreds of thousands of messages stays within what a browser tab can hold.
+    const total = Number(rows(db, 'SELECT COUNT(*) AS n FROM message')[0].n) || 0;
+    const st = db.prepare(`SELECT ${sel} FROM message m ORDER BY m.date`);
     let i = 0;
-    for (const m of all) {
-      if (++i % 5000 === 0) { progress && progress(`Reading messages… ${i.toLocaleString()} of ${all.length.toLocaleString()}`); await nextFrame(); }
+    try { while (st.step()) {
+      const m = st.getAsObject();
+      if (++i % 5000 === 0) { progress && progress(`Reading messages… ${i.toLocaleString()} of ${total.toLocaleString()}`); await nextFrame(); }
       let text = m.text;
       if ((text == null || text === '') && m.attributedBody) text = textFromAttributedBody(m.attributedBody);
       text = (text || '').replace(/\uFFFC/g, '').trim(); // object-replacement chars mark inline attachments
@@ -215,7 +222,7 @@
         text, service: m.service || 'iMessage', atts, flags,
         read: appleToMs(m.date_read), delivered: appleToMs(m.date_delivered), sourceId: res.source.id,
       });
-    }
+    } } finally { st.free(); }
     res.conversations.push(...convById.values());
   }
 
@@ -494,15 +501,18 @@
   /* ---------------------------------------------------------------- Single database files */
 
   async function importSqliteFile(file, progress) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (file.size > 1.9e9) throw new Error(`${file.name} is ${(file.size / 1e9).toFixed(1)} GB, which is more than a browser can open in memory. Import the phone backup folder instead, or a smaller copy of the database.`);
+    progress && progress(`Opening ${file.name}…`);
+    let bytes = new Uint8Array(await file.arrayBuffer());
+    const digest = await sha256Hex(bytes); // fingerprint of the file exactly as it was chosen
     const db = await openDb(bytes);
+    bytes = null; // the database engine holds its own copy now, so let the browser free this one before messages are read
     const t = tables(db);
-    const digest = await sha256Hex(bytes);
     try {
       if (t.has('message') && t.has('handle')) {
         const res = newResult({ id: `file:${file.name}:${file.size}`, kind: 'sms-db', name: `Messages database – ${file.name}`, sha256: { [file.name]: digest } });
         await parseSmsDb(db, res, null, progress);
-        res.warnings.push('Only the Messages database was imported, so pictures and contact names are not included. Import the whole backup folder to get them.');
+        res.warnings.push('Only the Messages database was imported, so pictures and contact names are not included. Import the whole backup folder to get them. A Messages database copied from a Mac (chat.db) is read the same way.');
         return res;
       }
       if (t.has('ZWAMESSAGE')) {

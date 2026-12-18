@@ -714,7 +714,7 @@
     P.push(`${S('How the records were obtained')}
       <p>${esc(window.TK.exporter.sourceStatement(srcs))}</p>
       <table class="b-table"><thead><tr><th>Source</th><th>Details</th></tr></thead><tbody>
-      ${srcs.map((s) => `<tr><td>${esc(s.name)}</td><td>Imported ${esc(fmt.iso(s.importedAt))}${s.details && s.details.backupDate ? `; backup made ${esc(s.details.backupDate)}` : ''}${s.details && s.details.encrypted ? '; encrypted backup, decrypted with the owner’s password' : ''}
+      ${srcs.map((s) => `<tr><td>${esc(s.name)}</td><td>Imported ${esc(fmt.iso(s.importedAt))}${s.details && s.details.backupDate ? `; backup made ${esc(s.details.backupDate)}` : ''}${s.details && s.details.encrypted ? '; encrypted backup, decrypted with the owner’s password' : ''}${s.selection ? `<br>Part of this source: ${esc(window.TK.exporter.selectionNote(s))}` : ''}
         ${Object.entries(s.sha256 || {}).filter(([, h]) => h).map(([fn, h]) => `<br>SHA-256 ${esc(fn)}: <span class="mono">${esc(h)}</span>`).join('')}</td></tr>`).join('')}
       </tbody></table>
       <p>Exhibits were selected by me. The complete, unfiltered records (including all messages between the exhibits) remain available and can be produced in full.</p>

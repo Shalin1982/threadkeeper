@@ -236,7 +236,7 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   await page.waitForTimeout(500);
   console.log('EXIT URL', page.url().slice(0, 60));
 
-  console.log('ERRORS', errs);
+  console.log('ERRORS', JSON.stringify(errs));
   console.log(failed.length ? `FAILED CHECKS: ${failed.length}` : 'ALL CHECKS PASSED');
   if (failed.length || errs.length) process.exitCode = 1;
   await browser.close();

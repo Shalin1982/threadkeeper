@@ -17,7 +17,7 @@
       const srcRows = ctx.sources.map((s) => {
         const hashes = Object.entries(s.sha256 || {}).filter(([, h]) => h).map(([f, h]) => `${esc(f)}: <span class="mono">${esc(h)}</span>`).join('<br>');
         const d = s.details || {};
-        return `<tr><td>${esc(s.name)}</td><td>Imported ${esc(fmt.iso(s.importedAt))}${d.backupDate ? `<br>Backup made ${esc(d.backupDate)}` : ''}${hashes ? `<br>SHA-256 ${hashes}` : ''}</td></tr>`;
+        return `<tr><td>${esc(s.name)}</td><td>Imported ${esc(fmt.iso(s.importedAt))}${d.backupDate ? `<br>Backup made ${esc(d.backupDate)}` : ''}${s.selection ? `<br>Part of this source: ${esc(selectionNote(s))}` : ''}${hashes ? `<br>SHA-256 ${hashes}` : ''}</td></tr>`;
       }).join('');
       parts.push(`<section class="p-cover">
         <h1>${esc(c.caseTitle || 'Message records')}</h1>
@@ -125,6 +125,13 @@
       + (loose ? ' A database file chosen on its own carries no record of which phone or backup it came from, so where that file came from needs to be explained separately.' : '');
   }
 
+  /** Plain statement that only part of a source was imported, for anywhere sources are listed. */
+  function selectionNote(s) {
+    const x = s && s.selection;
+    if (!x) return '';
+    return `only ${x.conversations.toLocaleString()} of the ${x.ofConversations.toLocaleString()} conversations in this source were imported (${x.messages.toLocaleString()} of ${x.ofMessages.toLocaleString()} messages), chosen by the person who prepared this document. Fingerprints are of the whole files, not of the selection.`;
+  }
+
   /** Put a document into the print area and open the browser's print window (Save as PDF). */
   async function printHtml(html, docTitle) {
     const root = document.getElementById('print-root');
@@ -164,5 +171,5 @@
   }
 
   window.TK = window.TK || {};
-  window.TK.exporter = { printPdf, csv, printHtml, sourceStatement };
+  window.TK.exporter = { printPdf, csv, printHtml, sourceStatement, selectionNote };
 })();
