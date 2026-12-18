@@ -169,6 +169,19 @@ const SCAN_CASES = [
   ["I'll tell your boss what you are like", ['exposure']],
   ["I'll ruin your career", ['exposure']],
 
+  // --- phones type curly apostrophes: I’ll, you’re, don’t
+  ['I’ll hurt you if you come near me', ['threats']],
+  ['You’re a lazy moron', ['degrading']],
+  ['If you don’t answer I’ll come round', ['coercion']],
+  ['I’m outside your house', ['stalking']],
+  ['You’re not allowed to see your sister', ['isolation']],
+  ['You talk as if I’m a bitch for asking', []],
+  ['Let me know when you’re finished.', []],
+  // --- a denial is not a threat
+  ['I would never take the kids away from you', []],
+  ["I'm not going to keep the kids from you", []],
+  ['I will take the kids off you', ['children']],
+
   // --- everyday messages that used to be flagged
   ['Which day would suit you better for the dentist, Tuesday or Thursday?', []],
   ['Would the later train suit you better', []],
@@ -200,6 +213,7 @@ const SCAN_CASES = [
   ["If you don't want pasta I'll make rice", []],
   ["If you don't mind I'll head off early", []],
   ["Someone has to mow the lawn. If you don't I will", []],
+  ['Tell me if you don’t and I’ll book it instead', []],
   ['I never meant to hurt you and I am sorry', []],
   ["I'm not paying for parking again", []],
   ["I'll tell them that dinner is at six", []],
@@ -212,6 +226,8 @@ const SCAN_CASES = [
   ok(SCAN_CASES.every(([text]) => !L.scanText(text).some((h) => h.weak)), 'none of the fixture rows relies on an everyday phrase');
   const hit = L.scanText('Did you know the bank is useless but you are pathetic')[0];
   eq(hit.match, 'you are pathetic', 'when the first match is ruled out, a later match in the same message is still found');
+  eq(L.scanText('Well. I’ll hurt you')[0].match, 'I’ll hurt you', 'the match is reported in the message\'s own characters, so it can be highlighted');
+  ok(L.isStopRequest('Don’t contact me again') && L.isContactRequest('Please don’t call me at work'), 'stop and contact requests match with curly apostrophes');
 })();
 
 /* ------------------------------------------------------------ fix 7: everyday phrases are counted, and only listed when they come in a run */

@@ -118,6 +118,9 @@
   const NOT_AIMED = "\\b(i'?m|i am|i was|i feel|i felt|feel like|me feel|made me|makes? me|call(ed|ing|s)? me|like i'?m|think i'?m|say(ing)? i'?m|treat(ed|ing|s)? me like)\\b"
     + `|\\b(?!you\\b|u\\b|ur\\b)[\\w’']+ (is|was|are|were|'s|being|looks?|sounds?|seems?)( (a|an|so|such|such a|really|pretty|totally|just|a bit|kind of|being))* ${INSULT}$`;
 
+  // "I would never take the kids away from you" and "I'm not going to keep the kids from you" deny the thing; they do not threaten it.
+  const NEGATED = "\\b(never|not|n't|wouldn'?t|won'?t|didn'?t|don'?t|haven'?t|wasn'?t|isn'?t|no intention)\\b[^.!?\\n]{0,45}\\b(take|keep|taking|keeping) (the |our |my )?(kids|children|baby)";
+
   const CATEGORIES = [
     {
       id: 'threats', label: 'Threats of violence or harm', laws: ['dfvpa8', 'fla4ab', 'cc334c'],
@@ -143,8 +146,8 @@
       patterns: [
         W("\\byou('?ll| will) never see (the |your |my |our )?(kids|children|son|daughter|baby|them) again\\b"),
         // "I'll take the kids" as a threat, not an offer to take them to school, the park or home.
-        U("\\b(i'?ll|i will|gonna|going to) (take|keep) (the |our |my )?(kids|children|baby)\\b", "\\b(take|keep) (the |our |my )?(kids|children|baby) (to|for|out|with me to|swimming|shopping|home|back|over|tonight|tomorrow|today|this (morning|arvo|afternoon|weekend)|so (you|u)|if (you|u)|while (you|u)|busy|entertained|occupied|quiet)\\b"),
-        W("\\b(take|keep|taking|keeping) (the |our |my )?(kids|children|baby) (away|for good|forever|from (you|u)|off (you|u))\\b"),
+        U("\\b(i'?ll|i will|gonna|going to) (take|keep) (the |our |my )?(kids|children|baby)\\b", "\\b(take|keep) (the |our |my )?(kids|children|baby) (to|for|out|with me to|swimming|shopping|home|back|over|tonight|tomorrow|today|this (morning|arvo|afternoon|weekend)|so (you|u)|if (you|u)|while (you|u)|busy|entertained|occupied|quiet)\\b|" + NEGATED),
+        U("\\b(take|keep|taking|keeping) (the |our |my )?(kids|children|baby) (away|for good|forever|from (you|u)|off (you|u))\\b", NEGATED),
         W("\\b(won'?t|will not|not) (bring|be bringing|return|drop) (them|the kids|the children|him|her) (back|off)\\b"), W("\\bno (more )?(handover|changeover|contact) (today|this week|this weekend|until)\\b"),
         W('\\b(the kids|they) (hate|don.?t want|don.?t love) you\\b'),
         W("\\b(i'?ll|i will|gonna|going to) tell (the kids|the children|the boys|the girls|them) (what (you|u|a|kind)|the truth about|about (you|u|your)|that (you|u|your|their (mum|mom|mother|dad|father)))\\b"),
@@ -213,7 +216,7 @@
         // "You better…" as a demand, not "which day suits you better" or "hope you're feeling better".
         U("\\byou (better|had better|'d better)\\b", "\\b(suits?|suited|likes?|liked|knows?|knew|serves?|fits?|treats?|feels?|feeling|hear|see|understand|for|than|to|makes?|loves?|helps?)\\s+(you|u) better\\b|\\b(you|u) better\\s*\\?"),
         // "If you don't … I'll …" as a consequence, not "if you don't mind I'll…" or "if you don't, I will" (do it myself).
-        U("\\bif you don'?t[^.?!\\n]{0,60}\\b(i'?ll|i will|you'?ll|you will)\\b", "\\bif you don'?t (mind|want|need|feel|like|have|get a chance|hear|know|think|remember|believe me)\\b|\\bif you don'?t,? (then )?i('?ll| will)\\s*$"),
+        U("\\bif you don'?t[^.?!\\n]{0,60}\\b(i'?ll|i will|you'?ll|you will)\\b", "\\bif you don'?t (mind|want|need|feel|like|have|get a chance|hear|know|think|remember|believe me)\\b|\\bif you don'?t,? (then )?i('?ll| will)\\s*$|\\b(let me know|tell me|say so|just say) if you don'?t\\b"),
         W("\\byou('?re| are) (mine|not going anywhere)\\b"),
         W("\\b(answer|pick up|reply to) (me|your phone|my calls?)[ .,!]*(now|right now|immediately)\\b"),
       ],
@@ -282,7 +285,7 @@
     W("\\bi('?ve| have)? (already )?asked you (not )?to\\b[^.!?\\n]{0,30}\\b(stop|text|message|call|contact|email)\\b"),
     W("\\b(i'?m|i am|i'?ve|i have) block(ing|ed) (you|your number)\\b"),
   ]);
-  function isContactRequest(text) { return !!text && CONTACT_REQUESTS.some((re) => re.test(text)); }
+  function isContactRequest(text) { if (!text) return false; const t = straighten(text); return CONTACT_REQUESTS.some((re) => re.test(t)); }
 
   const byId = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
   function monthKey(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
@@ -295,6 +298,13 @@
     });
   }
 
+  /**
+   * Phones type curly apostrophes and quotes by default (I’ll, you’re, “…”). The patterns are written with straight
+   * ones, so text is straightened before matching. Each character maps to one character, so positions in the
+   * straightened text are positions in the original and the match can be reported in the original's own characters.
+   */
+  function straighten(text) { return String(text).replace(/[\u2018\u2019\u02BC\u2032`]/g, "'").replace(/[\u201C\u201D]/g, '"'); }
+
   function sentenceAround(text, index, length) {
     let s = index, e = index + length;
     while (s > 0 && !/[.!?\n]/.test(text[s - 1])) s--;
@@ -302,13 +312,13 @@
     return text.slice(s, e);
   }
 
-  /** First match of one pattern that is not ruled out by its `unless`. */
-  function firstMatch(p, text) {
+  /** First match of one pattern that is not ruled out by its `unless`. `text` is straightened; the match is returned as written in `original`. */
+  function firstMatch(p, text, original) {
     p.re.lastIndex = 0;
     let m;
     while ((m = p.re.exec(text))) {
       if (!m[0]) { p.re.lastIndex++; continue; }
-      if (!p.unless || !p.unless.test(p.scope === 'match' ? m[0] : sentenceAround(text, m.index, m[0].length))) return m[0];
+      if (!p.unless || !p.unless.test(p.scope === 'match' ? m[0] : sentenceAround(text, m.index, m[0].length))) return (original || text).slice(m.index, m.index + m[0].length);
     }
     return null;
   }
@@ -318,15 +328,16 @@
    * One hit per category. A specific pattern wins over an everyday phrase; `weak: true` marks a hit that
    * is only an everyday phrase such as "where are you".
    */
-  function scanText(text) {
-    if (!text) return [];
+  function scanText(original) {
+    if (!original) return [];
+    const text = straighten(original);
     const hits = [];
     for (const c of CATEGORIES) {
       let weak = null;
       let strong = null;
       for (const p of c.patterns) {
         if (p.weak && weak) continue;
-        const match = firstMatch(p, text);
+        const match = firstMatch(p, text, original);
         if (!match) continue;
         if (p.weak) weak = { cat: c.id, match, weak: true };
         else { strong = { cat: c.id, match }; break; }
@@ -371,7 +382,7 @@
     return res;
   }
 
-  function isStopRequest(text) { return !!text && STOP_REQUESTS.some((re) => re.test(text)); }
+  function isStopRequest(text) { if (!text) return false; const t = straighten(text); return STOP_REQUESTS.some((re) => re.test(t)); }
 
   /**
    * A reaction ("Liked “…”", "Loved “…”") quotes the OTHER person's message. Its text is not the sender's own

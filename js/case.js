@@ -496,7 +496,7 @@
     if (stop) {
       const ex = stop.item ? A.S.exhibits.get(stop.item.id) : null;
       const src = stop.item ? `your message of that date${ex ? `, exhibit E${ex}` : ''}` : stop.how ? `as you recorded: ${esc(stop.how)}` : 'a date you entered yourself';
-      h += `<p>You confirmed that you asked ${name} to stop contacting you on <b>${esc(fmt.dateTime(stop.ts))}</b> (${src}). Since then there have been <b>${an.afterStop.length.toLocaleString()}</b> messages or calls from them.</p>
+      h += `<p>You confirmed that you asked ${name} to stop contacting you on <b>${esc(fmt.dateTime(stop.ts))}</b> (${src}). Since then there ${an.afterStop.length === 1 ? 'has' : 'have'} been <b>${an.afterStop.length.toLocaleString()}</b> ${an.afterStop.length === 1 ? 'message or call' : 'messages or calls'} from them.</p>
         ${stop.item ? `<div class="stopcand"><span class="muted small">${esc(fmt.dateTime(stop.item.ts))}</span><div>${esc(stop.item.text || '')}</div></div>` : ''}
         <p class="small muted">Repeated contact without consent can be an example of emotional or psychological abuse (DFVP Act s 11). Whether it is depends on the circumstances, for example contact that was needed to arrange time with children. Your solicitor can advise.</p>
         <p><button class="btn small" data-stopclear="1">Change or remove this date</button></p>`;
@@ -629,7 +629,7 @@
       ${sumRows ? `<table class="b-table"><thead><tr><th>Type of behaviour</th><th>Items</th><th>Period</th><th>Exhibits</th><th>May be relevant to</th></tr></thead><tbody>${sumRows}</tbody></table>` : '<p>No behaviour categories have been confirmed yet.</p>'}
       ${an ? `<ul class="b-list">
         <li>${an.theirs.toLocaleString()} messages from ${esc(name)} and ${an.mine.toLocaleString()} from me${an.first ? ` between ${esc(fmt.shortDate(an.first))} and ${esc(fmt.shortDate(an.last))}` : ''}.</li>
-        ${an.stop ? `<li>I asked ${esc(name)} to stop contacting me on ${esc(fmt.dateTime(an.stop.ts))}${stopRef}. After that there were ${an.afterStop.length} messages or calls from them.</li>` : ''}
+        ${an.stop ? `<li>I asked ${esc(name)} to stop contacting me on ${esc(fmt.dateTime(an.stop.ts))}${stopRef}. After that there ${an.afterStop.length === 1 ? 'was 1 message or call' : `were ${an.afterStop.length} messages or calls`} from them.</li>` : ''}
         ${an.orderContacts.length ? `<li>${an.orderContacts.length} messages or calls from ${esc(name)} are dated on or after the protection order was served (${esc(describeOrder(c))}). Whether these breach the order depends on its conditions.</li>` : ''}
         ${orderRespondent(c) === 'me' ? `<li>The protection order names me as the respondent, so contact from ${esc(name)} is not counted against it.</li>` : ''}
         ${an.lateNight.length ? `<li>${an.lateNight.length} messages from ${esc(name)} were sent between 11pm and 5am.</li>` : ''}
