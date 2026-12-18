@@ -88,22 +88,21 @@
 
   /* ------------------------------------------------------------ behaviour scan */
 
-  /** Possible indicators for review. Scans the other party's messages, or all received messages if none is chosen. */
+  /**
+   * Possible indicators for review. Scans the other party's messages, or all received messages if none is chosen.
+   * Everyday phrases ("where are you") are counted in C.weak and only listed when they come in a run without a reply.
+   */
   function scan() {
     const keys = otherKeys();
     const key = `${A.S.msgs.length}|${[...keys].join()}`;
     if (C.scanCache && C.scanKey === key) return C.scanCache;
-    const hits = new Map(); // id → [{cat, match}]
-    for (const m of A.S.msgs) {
-      if (m.fromMe || !m.text || (m.flags && m.flags.system)) continue;
-      if (legal.isReaction(m)) continue; // a reaction quotes the user's own words back
-      if (keys.size && !isTheirs(m)) continue;
-      const h = legal.scanText(m.text);
-      if (h.length) hits.set(m.id, h);
-    }
-    C.scanCache = hits; C.scanKey = key;
-    return hits;
+    const res = { hits: new Map(), weak: {} }; // hits: id → [{cat, match, run?}]
+    const include = (m) => !m.fromMe && (!keys.size || isTheirs(m));
+    for (const list of A.S.byConv.values()) legal.scanThread(list, include, (m) => m.fromMe, res);
+    C.scanCache = res.hits; C.scanKey = key; C.weak = res.weak;
+    return res.hits;
   }
+  function weakStats(catId) { scan(); return (C.weak || {})[catId] || null; }
 
   /** How many messages still carry a suggestion the user has neither confirmed nor marked not relevant. */
   function unreviewedCount() {
@@ -114,6 +113,9 @@
     }
     return n;
   }
+
+  /** Size of the run of everyday phrases this message belongs to for a category (0 when it matched on its own wording). */
+  function runOf(id, catId) { const h = (scan().get(id) || []).find((x) => x.cat === catId); return h && h.run ? h.run : 0; }
 
   function confirmedCats(id) { return (A.annOf(id) || {}).cats || []; }
   function dismissedCats(id) { return (A.annOf(id) || {}).dismissed || []; }
@@ -273,7 +275,7 @@
     h += `<section class="csec"><h2>2. Review possible behaviours</h2>
       <p class="muted">ThreadKeeper has searched ${keys.size ? `${esc(otherName())}’s messages` : 'all messages you received'} for wording that can be associated with domestic and family violence. These are <b>suggestions only</b>: confirm the ones that are genuinely what they look like, and mark the rest “not relevant”. Confirmed messages are starred and become numbered exhibits. You can also tick categories on any message yourself in its details panel.</p>
       <div class="catcards">${catRows.map(({ cat, r }) => `<button class="catcard${C.open === cat.id ? ' on' : ''}" data-opencat="${cat.id}">
-        <b>${esc(cat.label)}</b><span>${r.suggested.length ? `<em>${r.suggested.length} to review</em>` : ''}${r.confirmed.length ? `<strong>${r.confirmed.length} confirmed</strong>` : ''}${!r.suggested.length && !r.confirmed.length ? 'None found' : ''}</span></button>`).join('')}</div>
+        <b>${esc(cat.label)}</b><span>${r.suggested.length ? `<em>${r.suggested.length} to review</em>` : ''}${r.confirmed.length ? `<strong>${r.confirmed.length} confirmed</strong>` : ''}${!r.suggested.length && !r.confirmed.length ? (weakStats(cat.id) ? `${weakStats(cat.id).total.toLocaleString()} everyday phrases counted` : 'None found') : ''}</span></button>`).join('')}</div>
       ${C.open ? reviewHtml(C.open) : ''}</section>`;
 
     // 3. Patterns
@@ -335,11 +337,24 @@
     return `<div class="review">
       <div class="review-head"><h3>${esc(cat.label)}</h3><span class="muted small">${esc(cat.help)}</span></div>
       <div class="law-refs">${cat.laws.map((l) => `<details class="law"><summary>${esc(LAWS[l].cite)} – ${esc(LAWS[l].title)}</summary><p>${esc(LAWS[l].summary)}</p></details>`).join('')}</div>
+      ${weakHtml(catId)}
       <div class="seg">${['suggested', 'confirmed', 'dismissed'].map((k) => `<button class="btn small${C.show === k ? ' primary' : ''}" data-show="${k}">${k === 'suggested' ? 'To review' : k === 'confirmed' ? 'Confirmed' : 'Not relevant'} (${r[k].length})</button>`).join('')}
         ${C.show === 'suggested' && r.suggested.length > 1 ? `<span style="flex:1"></span><button class="btn small" data-bulk="${catId}">Confirm all ${r.suggested.length} shown…</button>` : ''}</div>
       ${shown.length ? shown.map(({ it, match }) => reviewRow(it, match, catId)).join('') : `<p class="muted">Nothing here.</p>`}
       ${list.length > shown.length ? `<p><button class="btn small" data-more="1">Show more (${list.length - shown.length} left)</button></p>` : ''}
     </div>`;
+  }
+
+  /** Everyday phrases for a category: a count by month, never a list. Runs without a reply are in the review list. */
+  function weakHtml(catId) {
+    const w = weakStats(catId);
+    if (!w) return '';
+    const monthName = (k) => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+    const months = Object.keys(w.months).sort();
+    return `<div class="weakbox"><b>${w.total.toLocaleString()} everyday phrase${w.total > 1 ? 's' : ''}</b> such as “where are you” or “why didn’t you answer”.
+      These are common between people in regular contact, so they are counted here and not listed one by one.
+      A run of ${legal.WEAK_RUN} or more within an hour, with no reply from you in between, is listed below for review. You can still tick this category on any message yourself.
+      <details><summary>Count by month</summary><div class="weakmonths">${months.map((k) => `<span>${esc(monthName(k))}: <b>${w.months[k]}</b></span>`).join('')}</div></details></div>`;
   }
 
   function reviewRow(it, match, catId) {
@@ -355,7 +370,7 @@
     return `<div class="rrow" data-rid="${esc(it.id)}">
       ${line(prev, 'before')}
       <div class="rmain"><div class="rmeta">${ex ? `<span class="exhibit">E${ex}</span> ` : ''}<b>${esc(A.label(it))}</b> · ${esc(fmt.dateTime(it.ts))} · ${esc(conv ? A.convTitle(conv) : '')} · ${esc(it.service || '')}</div>
-        <div class="rtext">${highlight(it.text, match)}</div></div>
+        <div class="rtext">${highlight(it.text, match)}</div>${runOf(it.id, catId) ? `<div class="small muted">One of ${runOf(it.id, catId)} similar messages within an hour with no reply from you.</div>` : ''}</div>
       ${line(next, 'after')}
       <div class="ractions">
         <button class="btn small ${isConf ? 'primary' : ''}" data-confirm="${catId}">${isConf ? '✓ Confirmed' : 'Confirm'}</button>

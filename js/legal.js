@@ -106,6 +106,11 @@
    */
   const W = (s) => new RegExp(s, 'i');
   const U = (s, unless, scope) => ({ re: W(s), unless: W(unless), scope: scope || 'sentence' });
+  // Everyday phrases. On their own they are ordinary contact, so they are only counted (by month) and are put up
+  // for review when several arrive close together with no reply: see scanThread.
+  const WEAK = (s) => ({ re: W(s), weak: true });
+  const WEAK_RUN = 3;              // this many everyday phrases…
+  const WEAK_WINDOW = 60 * 60000;  // …within an hour, with no reply in between, are listed for review
 
   const INSULT = '(slut|whore|bitch|cunt|skank|retard|psycho|piece of shit|loser|worthless|useless|pathetic|disgusting|scum|arsehole|asshole|dickhead|deadbeat|waste of space|idiot|moron)';
   // An insult only counts when it is aimed at the reader. These drop the writer describing themselves ("you make me
@@ -163,7 +168,7 @@
       id: 'monitoring', label: 'Monitoring, tracking or surveillance', laws: ['dfvpa8surv', 'cc334c'],
       help: 'Checking where you are and who you are with, demanding photos or location, reading your phone or accounts, tracking.',
       patterns: [
-        W('\\bwhere (are|r) (you|u)\\b'), W('\\bwho (are|were|r) (you|u) (with|talking to|texting|messaging)\\b'), W("\\b(send|share) (me )?(a )?(photo|pic|picture|video) of (where|who)\\b"),
+        WEAK('\\bwhere (are|r) (you|u)\\b'), W('\\bwho (are|were|r) (you|u) (with|talking to|texting|messaging)\\b'), W("\\b(send|share) (me )?(a )?(photo|pic|picture|video) of (where|who)\\b"),
         W('\\b(share|turn on|send me) (your )?(location|live location|find my)\\b'),
         W("\\bi (saw|know) (you|u) (were|was|went) (at|to|with|there|out|in)\\b"), W("\\bi know where (you|u|ya) (are|were|live|work|go|went|have been)\\b"),
         W('\\bi (checked|went through|read|looked at|logged into) your (phone|messages|texts|email|facebook|instagram|account|bank)\\b'),
@@ -171,7 +176,7 @@
         W("\\b(i'?m|i am|i'?ve been|i have been|i was|i can|i'?ll be|been) (tracking|following) (you|u|your|ur)\\b"),
         W("\\b(track|tracking|tracked) (your|ur) (phone|car|location|iphone|movements)\\b"),
         W("\\b(air ?tag|tile tracker|gps tracker|tracker) (on|in|under|inside) (your|ur|the) (car|bag|phone|keys|handbag)\\b"), W("\\bi (put|hid|have|got) (an? )?(air ?tag|tracker|gps) (on|in|under|inside)\\b"),
-        W("\\bwhy (didn'?t|haven'?t) you (answer|reply|respond|pick up)\\b"),
+        WEAK("\\bwhy (didn'?t|haven'?t|aren'?t|won'?t) (you|u) (answer|answering|answered|reply|replying|replied|respond|responding|responded|pick up|picking up)\\b"),
         W("\\b(your|ur) (location|find my|gps) (is |was )?(off|turned off|disabled)\\b"), W("\\bturn (your |ur )?(location|find my)( back)? on\\b"),
         W("\\b(give|send|tell) me (your |ur )?(phone |email |facebook |instagram )?(passcode|password|pin|login)\\b"),
       ],
@@ -264,6 +269,7 @@
   ];
 
   const byId = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+  function monthKey(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
 
   // Normalise every pattern to { re (global, so later matches are tried when the first is excluded), unless, scope, weak }.
   for (const c of CATEGORIES) {
@@ -291,17 +297,62 @@
     return null;
   }
 
-  /** Suggest categories for one message: returns [{cat, match}] (empty when nothing matched). */
+  /**
+   * Suggest categories for one message: returns [{cat, match, weak?}] (empty when nothing matched).
+   * One hit per category. A specific pattern wins over an everyday phrase; `weak: true` marks a hit that
+   * is only an everyday phrase such as "where are you".
+   */
   function scanText(text) {
     if (!text) return [];
     const hits = [];
     for (const c of CATEGORIES) {
+      let weak = null;
+      let strong = null;
       for (const p of c.patterns) {
+        if (p.weak && weak) continue;
         const match = firstMatch(p, text);
-        if (match) { hits.push({ cat: c.id, match }); break; }
+        if (!match) continue;
+        if (p.weak) weak = { cat: c.id, match, weak: true };
+        else { strong = { cat: c.id, match }; break; }
       }
+      if (strong || weak) hits.push(strong || weak);
     }
     return hits;
+  }
+
+  /**
+   * Scan one conversation (messages in time order) for one side's messages.
+   *   include(m) → true for a message written by the person being scanned
+   *   isReply(m) → true for a message from the other side (it ends a run of everyday phrases)
+   * Fills res.hits (id → [{cat, match, run?}]) with the messages put up for review, and res.weak
+   * (cat → { total, months: {yyyy-mm: n} }) with the count of everyday phrases. An everyday phrase is
+   * only put up for review as part of a run: WEAK_RUN or more within WEAK_WINDOW with no reply between them.
+   */
+  function scanThread(list, include, isReply, res) {
+    res = res || { hits: new Map(), weak: {} };
+    const add = (id, hit) => { if (!res.hits.has(id)) res.hits.set(id, []); res.hits.get(id).push(hit); };
+    const runs = {};
+    const close = (cat) => {
+      const r = runs[cat];
+      if (r && r.length >= WEAK_RUN) for (const x of r) add(x.id, { cat, match: x.match, run: r.length });
+      runs[cat] = [];
+    };
+    for (const m of list) {
+      if (m._call) continue;
+      if (isReply(m)) { Object.keys(runs).forEach(close); continue; }
+      if (!m.text || (m.flags && m.flags.system) || isReaction(m) || !include(m)) continue;
+      for (const h of scanText(m.text)) {
+        if (!h.weak) { add(m.id, { cat: h.cat, match: h.match }); continue; }
+        const w = res.weak[h.cat] || (res.weak[h.cat] = { total: 0, months: {} });
+        w.total++;
+        const mk = monthKey(m.ts);
+        w.months[mk] = (w.months[mk] || 0) + 1;
+        if (runs[h.cat] && runs[h.cat].length && m.ts - runs[h.cat][0].ts > WEAK_WINDOW) close(h.cat);
+        (runs[h.cat] || (runs[h.cat] = [])).push({ id: m.id, ts: m.ts, match: h.match });
+      }
+    }
+    Object.keys(runs).forEach(close);
+    return res;
   }
 
   function isStopRequest(text) { return !!text && STOP_REQUESTS.some((re) => re.test(text)); }
@@ -317,7 +368,6 @@
   /* ---------------------------------------------------------------- pattern analysis */
 
   const DAY = 86400000;
-  function monthKey(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
 
   /**
    * items: messages and calls involving the other party, sorted by time.
@@ -410,5 +460,5 @@
   const DISCLAIMER = 'ThreadKeeper highlights possible indicators by matching words and patterns. It does not decide whether any conduct is domestic or family violence or breaks any law, and it can miss things or flag innocent messages. The law summaries are plain-English summaries of Queensland and Commonwealth law, not the statutory text, and are not legal advice: check the current authorised legislation and get advice from a lawyer.';
 
   window.TK = window.TK || {};
-  window.TK.legal = { LAWS, CATEGORIES, byId, scanText, isStopRequest, isReaction, analyse, SUPPORT, DISCLAIMER, monthKey, DAY };
+  window.TK.legal = { LAWS, CATEGORIES, byId, scanText, scanThread, WEAK_RUN, isStopRequest, isReaction, analyse, SUPPORT, DISCLAIMER, monthKey, DAY };
 })();

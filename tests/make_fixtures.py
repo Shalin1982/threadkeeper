@@ -162,6 +162,10 @@ J='+61 411 000 999'
 case=[  # (time, type 1=received 2=sent, body)
  (bne(2025,1,10,9,0),1,'Picking the kids up at 3 as agreed'),
  (bne(2025,1,10,9,5),2,'Ok see you then'),
+ (bne(2025,1,10,9,6),1,'Liked “Ok see you then”'),  # a reaction quotes the user's own words: never scanned
+ (bne(2025,1,12,17,0),1,'Where are you'),            # everyday phrase, answered: counted, not listed
+ (bne(2025,1,12,17,3),2,'At the shops, home soon'),
+ (bne(2025,1,20,12,0),1,'where are you, lunch is ready'),
  (bne(2025,1,18,20,15),1,"You're a useless pathetic excuse for a mother"),
  (bne(2025,1,25,13,0),1,"Why is your location off? Turn it back on now"),
  (bne(2025,2,2,18,30),1,"You don't need money. I'll decide what you spend. I've cancelled your card."),
@@ -174,6 +178,9 @@ case=[  # (time, type 1=received 2=sent, body)
  (bne(2025,2,8,23,55),1,"I'll smash your car"),
  (bne(2025,3,5,1,20),1,"You're not allowed to see your sister anymore"),
  (bne(2025,3,6,8,0),1,'Give me your phone passcode or I will tell everyone what you really are'),
+ (bne(2025,3,7,21,0),1,'Where are you'),            # a run of three in twenty minutes with no reply: listed for review
+ (bne(2025,3,7,21,10),1,'Where are you??'),
+ (bne(2025,3,7,21,20),1,"Why aren't you answering"),
  (bne(2025,3,9,9,0),2,'The kids are fine. Please use the lawyer.'),
 ]
 open(os.path.join(OUT,'case-sms.xml'),'w').write('<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n<smses count="%d">\n'%len(case)+''.join(

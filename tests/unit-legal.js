@@ -209,8 +209,59 @@ const SCAN_CASES = [
 (function patterns() {
   for (const [text, expected] of SCAN_CASES) eq(cats(text).sort(), expected.slice().sort(), `scan: ${text}`);
   ok(SCAN_CASES.length >= 60, 'the fixture has at least 60 messages');
+  ok(SCAN_CASES.every(([text]) => !L.scanText(text).some((h) => h.weak)), 'none of the fixture rows relies on an everyday phrase');
   const hit = L.scanText('Did you know the bank is useless but you are pathetic')[0];
   eq(hit.match, 'you are pathetic', 'when the first match is ruled out, a later match in the same message is still found');
+})();
+
+/* ------------------------------------------------------------ fix 7: everyday phrases are counted, and only listed when they come in a run */
+
+(function everydayPhrases() {
+  eq(L.scanText('Where are you? Dinner is ready'), [{ cat: 'monitoring', match: 'Where are you', weak: true }], '"where are you" is an everyday phrase');
+  eq(L.scanText("Why didn't you answer?")[0].weak, true, '"why didn\'t you answer" is an everyday phrase');
+  eq(L.scanText('Where are you? Turn your location back on'), [{ cat: 'monitoring', match: 'Turn your location back on' }], 'a specific pattern in the same message wins over the everyday phrase');
+
+  const include = (m) => !m.fromMe;
+  const isReply = (m) => m.fromMe;
+  // Scattered over months, each answered: counted, never listed.
+  const scattered = [];
+  for (let mo = 1; mo <= 6; mo++) {
+    scattered.push(msg(at(2024, mo, 3, 17, 0), 'them', 'Where are you'));
+    scattered.push(msg(at(2024, mo, 3, 17, 2), 'me', 'Five minutes away'));
+    scattered.push(msg(at(2024, mo, 20, 12, 0), 'them', 'where r u, lunch is here'));
+    scattered.push(msg(at(2024, mo, 20, 12, 5), 'me', 'coming'));
+  }
+  const s = L.scanThread(scattered, include, isReply);
+  eq([s.hits.size, s.weak.monitoring.total, s.weak.monitoring.months['2024-03']], [0, 12, 2], 'scattered everyday phrases are counted by month and none is listed');
+
+  // Four in forty minutes with no reply: listed as a run.
+  const run = [
+    msg(at(2025, 2, 8, 22, 0), 'them', 'Where are you'),
+    msg(at(2025, 2, 8, 22, 10), 'them', 'WHERE ARE YOU'),
+    msg(at(2025, 2, 8, 22, 15), 'them', 'Pick up'),
+    msg(at(2025, 2, 8, 22, 25), 'them', "Why aren't you answering"),
+    msg(at(2025, 2, 8, 22, 40), 'them', 'Where r u'),
+    msg(at(2025, 2, 9, 7, 0), 'me', 'I was asleep'),
+    msg(at(2025, 2, 9, 7, 5), 'them', 'Where are you now'),
+  ];
+  const r = L.scanThread(run, include, isReply);
+  eq(r.hits.size, 4, 'a run of four within the hour is put up for review');
+  eq(r.hits.get(run[0].id), [{ cat: 'monitoring', match: 'Where are you', run: 4 }], 'each message in the run records the size of the run');
+  ok(!r.hits.has(run[6].id), 'a single everyday phrase after a reply is not listed');
+  eq(r.weak.monitoring.total, 5, 'every everyday phrase is still counted');
+
+  // A reply in the middle breaks the run; so does more than an hour.
+  const broken = [
+    msg(at(2025, 3, 1, 9, 0), 'them', 'Where are you'), msg(at(2025, 3, 1, 9, 5), 'them', 'Where are you'),
+    msg(at(2025, 3, 1, 9, 6), 'me', 'At the shops'), msg(at(2025, 3, 1, 9, 10), 'them', 'Where are you now'),
+    msg(at(2025, 3, 2, 9, 0), 'them', 'Where are you'), msg(at(2025, 3, 2, 9, 40), 'them', 'Where are you'), msg(at(2025, 3, 2, 10, 30), 'them', 'Where are you'),
+  ];
+  eq(L.scanThread(broken, include, isReply).hits.size, 0, 'a reply, or more than an hour, breaks a run');
+
+  // Reactions and my own messages are never scanned.
+  const mixed = [msg(at(2025, 4, 1, 9, 0), 'them', 'Liked “You are a useless idiot”', { flags: { reaction: 'Liked' } }), msg(at(2025, 4, 1, 9, 5), 'me', "You're a useless idiot")];
+  eq(L.scanThread(mixed, include, isReply).hits.size, 0, 'a reaction and the user\'s own message are not scanned as the other party\'s');
+  eq(L.scanThread(mixed, (m) => m.fromMe, (m) => !m.fromMe).hits.size, 1, 'the same function can scan the other side of the thread');
 })();
 
 /* ------------------------------------------------------------ result */

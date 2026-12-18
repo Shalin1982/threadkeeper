@@ -58,8 +58,8 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   await page.waitForTimeout(300);
   const pat1 = flat(await page.$eval('#caseBody .csec:nth-child(4)', (e) => e.innerText));
   console.log('STOP CONFIRMED', pat1.slice(0, 600));
-  check(/11 \| contacts after you asked them to stop/.test(pat1), '11 contacts counted after the confirmed stop date');
-  check(/11 \| contacts from Jordan Ex since the order was served/.test(pat1), 'their contact since service is counted when they are the respondent');
+  check(/14 \| contacts after you asked them to stop/.test(pat1), '14 contacts counted after the confirmed stop date');
+  check(/14 \| contacts from Jordan Ex since the order was served/.test(pat1), 'their contact since service is counted when they are the respondent');
   await page.screenshot({ path: OUT + '/case-overview.png', fullPage: true });
 
   // The order only counts against the person it binds. When the user is the respondent, the other party's messages are not breaches.
@@ -85,7 +85,7 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   check(/These counts cover everything imported/.test(asResp), 'with no start date the user is told the counts cover everything');
   const fromFeb = await setFrom('2025-02-01');
   console.log('FROM FEB', fromFeb.slice(0, 420));
-  check(/Counted from 1 Feb 2025/.test(fromFeb) && /\| 9 \| messages from Jordan Ex/.test(fromFeb) && /5 earlier messages and calls/.test(fromFeb), 'only contact from the start date is counted, and the rest is reported as left out');
+  check(/Counted from 1 Feb 2025/.test(fromFeb) && /\| 12 \| messages from Jordan Ex/.test(fromFeb) && /9 earlier messages and calls/.test(fromFeb), 'only contact from the start date is counted, and the rest is reported as left out');
   await setFrom('');
   check((await page.$$eval('#caseForm [name=relationship] option', (o) => o.map((x) => x.text))).some((t) => /Separated spouse/.test(t)), 'the relationship list has a separated-spouse option');
   const unset = await setProtects('');
@@ -98,8 +98,13 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   await page.screenshot({ path: OUT + '/case-review.png', fullPage: false });
   await page.click('.rrow:has(.rtext:has-text("smash your car")) [data-confirm]');
   await page.waitForTimeout(300);
-  // Monitoring: confirm all
+  // Monitoring: everyday phrases are counted by month; only the run of three with no reply is listed.
   await page.click('[data-opencat=monitoring]');
+  const mon = flat(await page.$eval('.review', (e) => e.innerText));
+  console.log('MONITORING REVIEW', mon.slice(0, 500));
+  check(/5 everyday phrases/.test(mon), 'five everyday phrases are counted');
+  check(/To review \(6\)/.test(mon) && (mon.match(/One of 3 similar messages/g) || []).length === 3, 'three specific matches and the run of three are listed, the two answered ones are not');
+  check(!/Liked “Ok see you then”/.test(flat(await page.$eval('#caseBody', (e) => e.innerText))), 'the reaction is not listed anywhere in the review');
   const bulk = await page.$('[data-bulk]');
   if (bulk) await bulk.click(); else await page.click('.rrow [data-confirm]');
   await page.waitForTimeout(300);
