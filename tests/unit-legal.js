@@ -101,6 +101,22 @@ const cats = (text) => L.scanText(text).map((h) => h.cat);
   eq(L.analyse(early, isTheirs, { from: '2024-01-01' }).stopRequests.length, 1, 'stop-request candidates are still found before the start date');
 })();
 
+/* ------------------------------------------------------------ fix 5: reactions quote the other person, so they are never scanned */
+
+(function reactions() {
+  ok(L.isReaction({ text: 'Liked “See you at the gate at three”', flags: { reaction: 'Liked' } }), 'a flagged reaction is a reaction');
+  ok(L.isReaction({ text: 'Loved “You are the best, thank you”', flags: {} }), 'reaction wording without a flag (Android, exports) is recognised');
+  ok(L.isReaction({ text: 'Emphasised “pick up at 3”', flags: {} }) && L.isReaction({ text: 'Laughed at "that is so you"', flags: {} }), 'other reaction wordings are recognised');
+  ok(L.isReaction({ text: 'Reacted 😂 to “see you soon”', flags: {} }) && L.isReaction({ text: 'Loved an image', flags: {} }), 'emoji and image reactions are recognised');
+  ok(!L.isReaction({ text: 'Liked the look of that house', flags: {} }) && !L.isReaction({ text: 'Loved it. I will kill you at tennis next week', flags: {} }), 'ordinary sentences starting with Liked or Loved are not reactions');
+  const items = [
+    msg(at(2025, 3, 1, 23, 30), 'them', 'Liked “Stop texting me, I am asleep”', { flags: { reaction: 'Liked' } }),
+    msg(at(2025, 3, 2, 9, 0), 'me', 'Laughed at “Stop contacting me said the telemarketer”', { flags: { reaction: 'Laughed at' } }),
+  ];
+  const an = L.analyse(items, isTheirs, {});
+  eq([an.lateNight.length, an.stopRequests.length, an.reactions], [0, 0, 1], 'reactions are not late-night messages or stop requests');
+})();
+
 /* ------------------------------------------------------------ result */
 
 console.log(`${passed} passed, ${failures.length} failed`);

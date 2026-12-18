@@ -240,6 +240,14 @@
 
   function isStopRequest(text) { return !!text && STOP_REQUESTS.some((re) => re.test(text)); }
 
+  /**
+   * A reaction ("Liked “…”", "Loved “…”") quotes the OTHER person's message. Its text is not the sender's own
+   * words, so it is never scanned for behaviour, never treated as a stop request and never counted in a run.
+   * iPhones flag reactions; on Android and in exports they arrive as plain text, so the wording is checked too.
+   */
+  const REACTION_TEXT = /^(Loved|Liked|Disliked|Laughed at|Emphasi[sz]ed|Questioned|Reacted \S{1,12} to|Removed (a |an )?[\w ]{1,20} from) (“|"|an? (image|photo|video|attachment|audio message|link))/;
+  function isReaction(it) { return !!(it && ((it.flags && it.flags.reaction) || (typeof it.text === 'string' && REACTION_TEXT.test(it.text)))); }
+
   /* ---------------------------------------------------------------- pattern analysis */
 
   const DAY = 86400000;
@@ -262,7 +270,7 @@
     const res = {
       from: from || null, excluded: allItems.length - items.length,
       total: items.length, theirs: 0, mine: 0, theirCalls: 0, missedFromThem: 0,
-      months: new Map(), lateNight: [], bursts: [], callBursts: [], stopRequests: [], afterStop: [], orderContacts: [], myOrderContacts: [],
+      reactions: 0, months: new Map(), lateNight: [], bursts: [], callBursts: [], stopRequests: [], afterStop: [], orderContacts: [], myOrderContacts: [],
       first: items.length ? items[0].ts : null, last: items.length ? items[items.length - 1].ts : null,
     };
     let run = [];
@@ -289,10 +297,13 @@
         }
       } else if (theirs) {
         res.theirs++; m.theirs++;
-        if (run.length && it.ts - run[run.length - 1].ts > 60 * 60000) flush();
-        run.push(it);
-        const h = new Date(it.ts).getHours();
-        if (h >= 23 || h < 5) res.lateNight.push(it.id);
+        if (isReaction(it)) res.reactions++; // a tap on a message is not a message in a run or a late-night message
+        else {
+          if (run.length && it.ts - run[run.length - 1].ts > 60 * 60000) flush();
+          run.push(it);
+          const h = new Date(it.ts).getHours();
+          if (h >= 23 || h < 5) res.lateNight.push(it.id);
+        }
       } else {
         res.mine++; m.mine++;
         flush();
@@ -306,7 +317,7 @@
       if (cats && cats.length) m.flagged++;
     }
     flush(); flushCalls();
-    for (const it of allItems) if (!it._call && it.fromMe && isStopRequest(it.text)) res.stopRequests.push(it.id); // candidates for the user to confirm
+    for (const it of allItems) if (!it._call && it.fromMe && !isReaction(it) && isStopRequest(it.text)) res.stopRequests.push(it.id); // candidates for the user to confirm
     res.stop = stopTs ? { ts: stopTs } : null;
     res.monthList = [...res.months.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => Object.assign({ month: k }, v));
 
@@ -333,5 +344,5 @@
   const DISCLAIMER = 'ThreadKeeper highlights possible indicators by matching words and patterns. It does not decide whether any conduct is domestic or family violence or breaks any law, and it can miss things or flag innocent messages. The law summaries are plain-English summaries of Queensland and Commonwealth law, not the statutory text, and are not legal advice: check the current authorised legislation and get advice from a lawyer.';
 
   window.TK = window.TK || {};
-  window.TK.legal = { LAWS, CATEGORIES, byId, scanText, isStopRequest, analyse, SUPPORT, DISCLAIMER, monthKey, DAY };
+  window.TK.legal = { LAWS, CATEGORIES, byId, scanText, isStopRequest, isReaction, analyse, SUPPORT, DISCLAIMER, monthKey, DAY };
 })();

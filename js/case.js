@@ -96,6 +96,7 @@
     const hits = new Map(); // id → [{cat, match}]
     for (const m of A.S.msgs) {
       if (m.fromMe || !m.text || (m.flags && m.flags.system)) continue;
+      if (legal.isReaction(m)) continue; // a reaction quotes the user's own words back
       if (keys.size && !isTheirs(m)) continue;
       const h = legal.scanText(m.text);
       if (h.length) hits.set(m.id, h);
