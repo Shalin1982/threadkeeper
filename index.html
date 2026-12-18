@@ -186,6 +186,13 @@
   <div class="dlg-actions"><button class="btn" id="chooseSkip">None of these</button></div>
 </dialog>
 
+<!-- Brief preview: the brief exactly as it will print, readable before the print window opens. -->
+<dialog id="dlgPreview" class="dlg preview">
+  <div class="preview-bar"><b>Brief preview</b><span class="muted small">This is what will be printed.</span><span class="spacer"></span>
+    <button class="btn primary" id="pvPrint" type="button">Print or save as PDF</button><button class="btn" data-close type="button">Close</button></div>
+  <div id="previewBody" class="preview-body"></div>
+</dialog>
+
 <!-- Confirm / name prompt. Used in place of the browser's own confirm() and prompt() pop-ups. -->
 <dialog id="dlgAsk" class="dlg">
   <h2 id="askTitle"></h2>

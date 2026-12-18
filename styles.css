@@ -275,6 +275,14 @@ i.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; ve
 #dIncident { width: 100%; margin-top: 6px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; }
 @media (max-width: 700px) { .case-wrap { padding: 10px; } .bar { grid-template-columns: 62px 1fr 30px 1fr 30px; } .bf { display: none; } .actions .btn.exit { flex: 0 0 auto; } }
 
+/* Brief preview on screen */
+.dlg.preview { width: min(900px, 96vw); max-height: 94vh; padding: 0; overflow: hidden; }
+.preview-bar { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #f6f7f9; }
+.preview-bar .spacer { flex: 1; }
+.preview-body { position: relative; background: #fff; color: #000; padding: 10mm 12mm; overflow: auto; max-height: calc(94vh - 56px); font-size: 10.5pt; }
+.preview-body .brief.draft::before { position: absolute; top: 60mm; }
+@media (max-width: 700px) { .preview-body { padding: 4mm; } .preview-bar .small { display: none; } }
+
 /* ------------------------------------------------------------ Print / PDF */
 #print-root { display: none; }
 @media print {

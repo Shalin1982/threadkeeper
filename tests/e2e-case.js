@@ -173,6 +173,15 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   check(/messages you sent Jordan Ex one to one\. 1 matched/.test(own) && /Insults, degrading or derogatory language \(1\)/.test(own), 'the same scan finds the insult in the user\'s own message');
   check(/keep all communication to email/.test(own) && /After this you sent 2 messages/.test(own), 'a request from the other party is listed with what the user sent afterwards');
 
+  // Preview: the brief can be read on screen before any print window opens.
+  await page.click('#briefPreview');
+  await page.waitForSelector('#dlgPreview[open]');
+  const pv = flat(await page.$eval('#previewBody', (e) => e.innerText));
+  check(/CONFIDENTIAL/.test(pv) && /DRAFT\. The person who prepared this brief/.test(pv) && /Parties and orders/.test(pv), 'the preview shows the brief, marked DRAFT until declared');
+  check(!(await page.evaluate(() => document.body.classList.contains('printing'))), 'previewing does not open the print window');
+  await page.screenshot({ path: OUT + '/case-preview.png' });
+  await page.click('#dlgPreview [data-close]');
+
   // Brief PDF
   await page.evaluate(() => { window.print = () => { window.__printed = true; }; });
   // Without the declaration the brief is a DRAFT and says how many suggestions are unreviewed.

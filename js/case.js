@@ -350,7 +350,7 @@
 
     // 6. Brief
     h += `<section class="csec"><h2>6. Brief for your solicitor</h2>
-      <p class="muted">Creates a structured PDF a lawyer can work from: case summary, chronology, contact patterns, your evidence grouped by behaviour with the relevant law, incidents in your words, and every exhibit shown with the messages around it so nothing is taken out of context. Finish with “Save as PDF” in the print window, then email or upload it to your solicitor.</p>
+      <p class="muted">Creates a structured PDF a lawyer can work from: case summary, chronology, contact patterns, your evidence grouped by behaviour with the relevant law, incidents in your words, and every exhibit shown with the messages around it so nothing is taken out of context. Use <b>Preview brief</b> to read it on screen first. Then finish with “Save as PDF” in the print window, and email or upload it to your solicitor.</p>
       <form id="briefForm" class="form brief-opts">
         <label class="chk"><input type="checkbox" name="patterns" checked> Contact pattern analysis</label>
         <label class="chk"><input type="checkbox" name="laws" checked> Summaries of the relevant law</label>
@@ -359,7 +359,7 @@
         <label class="chk declare"><input type="checkbox" name="declared"> I have read every exhibit and incident in this brief, and each one is accurate and is what I say it is</label>
         <p class="small muted">Leave the last box unticked and the brief is marked <b>DRAFT</b> on every page. ${unreviewedCount() ? `<span class="warnc">${unreviewedCount().toLocaleString()} suggestion${unreviewedCount() > 1 ? 's have' : ' has'} not been reviewed yet. Unreviewed suggestions are never included in the brief.</span>` : ''}</p>
         <label>Messages of context before and after each exhibit <select name="context"><option value="0">None</option><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option><option value="10">10</option></select></label>
-        <p><button class="btn primary big" type="button" id="briefPdf">Create solicitor brief (PDF)</button> <button class="btn" type="button" id="chronoCsv">Chronology spreadsheet (CSV)</button></p>
+        <p><button class="btn big" type="button" id="briefPreview">Preview brief</button> <button class="btn primary big" type="button" id="briefPdf">Create solicitor brief (PDF)</button> <button class="btn" type="button" id="chronoCsv">Chronology spreadsheet (CSV)</button></p>
       </form>
       <p class="small muted">${esc(legal.DISCLAIMER)}</p></section>`;
 
@@ -561,13 +561,14 @@
     return blocks.sort((a, b) => a.ts - b.ts);
   }
 
-  async function brief() {
+  /** Build the brief from the current options. Returns { html, title }, or null when there is nothing to put in it. */
+  async function buildBrief() {
     const f = $('briefForm');
     const opt = { patterns: f.patterns.checked, laws: f.laws.checked, images: f.images.checked, notes: f.notes.checked, context: +f.context.value, declared: f.declared.checked };
     const unreviewed = unreviewedCount();
     const c = ci();
     const keys = otherKeys();
-    if (!A.S.exhibits.size && !A.S.incidents.size) { A.toast('Confirm some behaviours, star messages or add incidents first.'); return; }
+    if (!A.S.exhibits.size && !A.S.incidents.size) { A.toast('Confirm some behaviours, star messages or add incidents first.'); return null; }
     A.busy('Preparing brief…');
     const name = otherName();
     const me = A.me();
@@ -727,7 +728,21 @@
     }
     P.push(`<div class="p-end">— End of brief —</div>`);
     A.busy(null);
-    await window.TK.exporter.printHtml(`<div class="brief${opt.declared ? '' : ' draft'}">${P.join('')}</div>`, `${c.caseTitle || 'Evidence brief'} – solicitor brief${opt.declared ? '' : ' (DRAFT)'}`);
+    return { html: `<div class="brief${opt.declared ? '' : ' draft'}">${P.join('')}</div>`, title: `${c.caseTitle || 'Evidence brief'} – solicitor brief${opt.declared ? '' : ' (DRAFT)'}` };
+  }
+
+  async function brief() {
+    const b = await buildBrief();
+    if (b) await window.TK.exporter.printHtml(b.html, b.title);
+  }
+
+  /** Show the brief on screen exactly as it will print, so it can be read before the print window opens. */
+  async function previewBrief() {
+    const b = await buildBrief();
+    if (!b) return;
+    $('previewBody').innerHTML = b.html;
+    $('dlgPreview').showModal();
+    $('previewBody').scrollTop = 0;
   }
 
   function chronologyCsv() {
@@ -792,6 +807,8 @@
         if (inc) { inc.itemIds = (inc.itemIds || []).filter((x) => x !== A.S.selected); await saveIncident(inc); rerender(); }
         return;
       }
+      if (t.id === 'briefPreview') { previewBrief().catch((err) => { A.busy(null); console.error(err); A.toast('Could not create the preview: ' + err.message); }); return; }
+      if (t.id === 'pvPrint') { $('dlgPreview').close(); $('previewBody').innerHTML = ''; brief().catch((err) => { A.busy(null); console.error(err); A.toast('Could not create the brief: ' + err.message); }); return; }
       if (t.id === 'briefPdf') { brief().catch((err) => { A.busy(null); console.error(err); A.toast('Could not create the brief: ' + err.message); }); return; }
       if (t.id === 'chronoCsv') { chronologyCsv(); return; }
     });
