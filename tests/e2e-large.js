@@ -7,7 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const OUT = process.argv[2] || require('os').tmpdir() + '/threadkeeper-test';
 const DB = OUT + '/large-chat.db';
-const APP = 'file://' + path.resolve(__dirname, '..', 'index.html');
+const APP = process.env.TK_APP || 'file://' + path.resolve(__dirname, '..', 'index.html'); // TK_APP=http://localhost:8000/ tests a served copy
 const failed = [];
 const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!cond) failed.push(what); };
 (async () => {

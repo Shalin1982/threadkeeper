@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Nothing leaves this page. The policy below blocks every network request a script could make (connect-src allows only
+     data already in the page), and scripts, styles, pictures and fonts load only from ThreadKeeper's own files.
+     'unsafe-eval' is needed by the bundled HEIC photo converter (vendor/heic2any). It does not open any way out:
+     inline scripts and scripts from other sites stay blocked, and so does every outbound request. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src 'self' blob:; font-src 'self'; connect-src blob: data:; form-action 'none'; base-uri 'none'">
 <title>ThreadKeeper – Text message evidence organiser</title>
 <link rel="stylesheet" href="styles.css">
 </head>
