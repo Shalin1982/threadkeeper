@@ -1,7 +1,7 @@
 /* ThreadKeeper – application controller. */
 (function () {
   'use strict';
-  const { esc, fmt, dayKey, contactKey, prettyHandle, isViewableImage, debounce, store, importers, exporter, nextFrame } = window.TK;
+  const { esc, fmt, dayKey, contactKey, prettyHandle, isViewableImage, isHeic, heicToJpeg, debounce, store, importers, exporter, nextFrame } = window.TK;
   const $ = (id) => document.getElementById(id);
   const PAGE = 300;
   const PERSIST_LIMIT = 25 * 1024 * 1024; // keep attachments up to 25 MB each so they survive a restart
@@ -124,14 +124,14 @@
 
   /** Copy attachments into the browser's storage so pictures still show (and print) after a restart. */
   async function persistAttachments(atts, log) {
-    const list = [...atts.entries()].filter(([, a]) => (a.file ? a.file.size : a.bytes.length) <= PERSIST_LIMIT);
+    const list = [...atts.entries()].filter(([, a]) => (a.size || 0) <= PERSIST_LIMIT);
     let saved = 0;
     for (let i = 0; i < list.length; i += 40) {
       busy(`Saving attachments… ${i.toLocaleString()} of ${list.length.toLocaleString()}`);
       const pairs = [];
       for (const [id, a] of list.slice(i, i + 40)) {
-        const bytes = a.file ? await a.file.arrayBuffer() : a.bytes;
-        pairs.push([id, new Blob([bytes], { type: a.mime })]);
+        try { pairs.push([id, new Blob([await attBytes(a)], { type: a.mime })]); }
+        catch (e) { console.warn('Could not read attachment', id, e); }
       }
       try { await store.putPairs('blobs', pairs); saved += pairs.length; }
       catch (e) { log('The browser ran out of storage space while saving attachments. Pictures will show until you close this page; re-import to see them again later.', 'warn'); break; }
@@ -139,16 +139,35 @@
     if (list.length) log(`Saved ${saved.toLocaleString()} attachments for offline use.`, 'ok');
   }
 
-  async function attUrl(att) {
-    if (S.urls.has(att.id)) return S.urls.get(att.id);
-    let blob = null;
-    const s = S.session.get(att.id);
-    if (s) blob = s.file || new Blob([s.bytes], { type: s.mime });
-    else blob = await store.get('blobs', att.id);
-    if (!blob) return null;
-    const url = URL.createObjectURL(blob);
-    S.urls.set(att.id, url);
-    return url;
+  /** Attachment bytes from an import: in memory already, or read (and decrypted) from the backup on demand. */
+  async function attBytes(a) { return a.read ? a.read() : a.bytes; }
+
+  const pendingUrls = new Map();
+  /** Object URL for an attachment. HEIC photos are converted to JPEG once, and the JPEG is kept. */
+  function attUrl(att) {
+    if (S.urls.has(att.id)) return Promise.resolve(S.urls.get(att.id));
+    if (!pendingUrls.has(att.id)) {
+      pendingUrls.set(att.id, (async () => {
+        const heic = isHeic(att.mime, att.name);
+        let blob = heic ? await store.get('blobs', `${att.id}#jpeg`) : null;
+        if (!blob) {
+          const s = S.session.get(att.id);
+          if (s) { try { blob = new Blob([await attBytes(s)], { type: s.mime }); } catch (e) { blob = null; } }
+          if (!blob) blob = await store.get('blobs', att.id);
+          if (blob && heic) {
+            try {
+              blob = await heicToJpeg(blob);
+              store.putPairs('blobs', [[`${att.id}#jpeg`, blob]]).catch(() => {});
+            } catch (e) { console.warn('HEIC conversion failed', att.name, e); blob = null; }
+          }
+        }
+        if (!blob) return null;
+        const url = URL.createObjectURL(blob);
+        S.urls.set(att.id, url);
+        return url;
+      })().finally(() => pendingUrls.delete(att.id)));
+    }
+    return pendingUrls.get(att.id);
   }
 
   /* ------------------------------------------------------------ rendering: items */
@@ -221,7 +240,7 @@
     const url = it ? await attUrl(it) : null;
     if (!url) {
       if (el.tagName === 'A') { el.title = 'This file was not included in the import'; el.style.opacity = .6; }
-      else el.replaceWith(Object.assign(document.createElement('div'), { className: 'file', textContent: `📎 ${it ? it.name : 'attachment'} (not available – re-import the backup to view)` }));
+      else el.replaceWith(Object.assign(document.createElement('div'), { className: 'file', textContent: `📎 ${it ? it.name : 'attachment'} (${it && isHeic(it.mime, it.name) && (S.session.has(it.id) || it.available) ? 'this photo could not be converted for display' : 'not available – re-import the backup to view'})` }));
       return;
     }
     if (el.tagName === 'A') { el.href = url; el.download = el.dataset.name; } else el.src = url;
@@ -465,7 +484,7 @@
     const gone = new Set([...msgs, ...calls].map((x) => x.id));
     await store.delMany('messages', msgs.map((m) => m.id));
     await store.delMany('calls', calls.map((c) => c.id));
-    await store.delMany('blobs', msgs.flatMap((m) => (m.atts || []).map((a) => a.id)));
+    await store.delMany('blobs', msgs.flatMap((m) => (m.atts || []).flatMap((a) => [a.id, `${a.id}#jpeg`])));
     await store.delMany('annotations', [...S.ann.keys()].filter((k) => gone.has(k)));
     const left = new Set(S.msgs.filter((m) => m.sourceId !== id).map((m) => m.convId));
     await store.delMany('conversations', [...S.convs.keys()].filter((k) => !left.has(k)));
@@ -546,6 +565,20 @@
     });
   }
 
+  function askPassword(attempt, device) {
+    return new Promise((resolve) => {
+      const dlg = $('dlgPassword');
+      $('pwDevice').textContent = device;
+      $('pwError').classList.toggle('hidden', attempt < 2);
+      $('pwInput').value = '';
+      dlg.returnValue = '';
+      busy(null);
+      dlg.onclose = () => resolve(dlg.returnValue === 'ok' ? $('pwInput').value : null);
+      dlg.showModal();
+      $('pwInput').focus();
+    });
+  }
+
   function importLog(text, cls) {
     const d = document.createElement('div');
     d.className = cls || '';
@@ -575,7 +608,7 @@
       if (!loose.length) { importLog('No iPhone backup was found in that folder. Pick the folder that contains Manifest.db (or the whole Backup folder).', 'err'); return; }
       return importFiles(loose);
     }
-    for (const b of backups) await runImport((p) => importers.importBackup(b, p));
+    for (const b of backups) await runImport((p) => importers.importBackup(b, p, askPassword));
   }
 
   async function importFiles(files) {

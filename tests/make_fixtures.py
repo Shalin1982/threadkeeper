@@ -38,11 +38,14 @@ def sms(c):
       (7,'G7','Rent is due Friday. No excuses.',None,3,ns(T0+86400*5),0,0,'iMessage',0,0,0,0),
       (8,'G8','Meeting at 6 in the foyer',None,4,ns(T0+86400*6),0,0,'iMessage',0,0,0,0),
       (9,'G9','I will be there',None,0,ns(T0+86400*6+300),0,1,'iMessage',0,0,0,0),
+      (10,'G10','Photo of the new heater',None,1,ns(T0+86400*4+600),0,0,'iMessage',1,0,0,0),
     ]
     c.executemany('INSERT INTO message(ROWID,guid,text,attributedBody,handle_id,date,date_read,is_from_me,service,cache_has_attachments,associated_message_type,item_type,date_retracted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',msgs)
-    c.executemany('INSERT INTO chat_message_join VALUES(?,?)',[(1,1),(1,2),(1,3),(1,4),(2,5),(1,6),(3,7),(4,8),(4,9)])
+    c.executemany('INSERT INTO chat_message_join VALUES(?,?)',[(1,1),(1,2),(1,3),(1,4),(2,5),(1,6),(3,7),(4,8),(4,9),(1,10)])
     c.execute("INSERT INTO attachment(ROWID,guid,filename,mime_type,transfer_name,total_bytes) VALUES(1,'AT1','~/Library/SMS/Attachments/ab/11/AT1/IMG_0001.png','image/png','IMG_0001.png',0)")
     c.execute("INSERT INTO message_attachment_join VALUES(4,1)")
+    c.execute("INSERT INTO attachment(ROWID,guid,filename,mime_type,transfer_name,total_bytes) VALUES(2,'AT2','~/Library/SMS/Attachments/cd/12/AT2/IMG_0002.HEIC','image/heic','IMG_0002.HEIC',0)")
+    c.execute("INSERT INTO message_attachment_join VALUES(10,2)")
 add('HomeDomain','Library/SMS/sms.db', mkdb(tmp,'''
 CREATE TABLE handle(ROWID INTEGER PRIMARY KEY,id TEXT,service TEXT);
 CREATE TABLE chat(ROWID INTEGER PRIMARY KEY,guid TEXT,chat_identifier TEXT,display_name TEXT,service_name TEXT);
@@ -53,6 +56,9 @@ CREATE TABLE attachment(ROWID INTEGER PRIMARY KEY,guid TEXT,filename TEXT,mime_t
 CREATE TABLE message_attachment_join(message_id INT,attachment_id INT);
 ''',sms))
 add('MediaDomain','Library/SMS/Attachments/ab/11/AT1/IMG_0001.png',png())
+# A real 120x90 HEIC photo (orange with a blue stripe), as iPhones save them.
+import base64 as _b64
+add('MediaDomain','Library/SMS/Attachments/cd/12/AT2/IMG_0002.HEIC',_b64.b64decode('AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAAVdtZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAACJpbG9jAAAAAERAAAEAAQAAAAABewABAAAAAAAAAF0AAAAjaWluZgAAAAAAAQAAABVpbmZlAgAAAAABAABodmMxAAAAAA5waXRtAAAAAAABAAAA12lwcnAAAAC4aXBjbwAAAHlodmNDAQNwAAAAkAAAAAAAHvAA/P34+AAADwNgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQGEAAQAsQgEBA3AAAAMAkAAAAwAAAwAeoDyBh8mW6kkprm4CGgwIAAADAMgAAAMACEBiAAEAB0QBwXKwIkAAAAATY29scm5jbHgAAQANAAaAAAAAFGlzcGUAAAAAAAAAeAAAAFoAAAAQcGl4aQAAAAADCAgIAAAAF2lwbWEAAAAAAAAAAQABBIECAwQAAABlbWRhdAAAAFkoAa8TgHjq/Is6U6HDTv/iNR//ie54fTYkjJM8IEVDf9eR9jwXxYlADJGBr/6k3g4scRDUg+FqUo42jV5bzTxiaHZnlxWErDP5HbAAAASQKEzvDc5v/rUBQw=='))
 add('HomeDomain','Library/AddressBook/AddressBook.sqlitedb', mkdb(tmp,'''
 CREATE TABLE ABPerson(ROWID INTEGER PRIMARY KEY,First TEXT,Last TEXT,Organization TEXT,Nickname TEXT);
 CREATE TABLE ABMultiValue(UID INTEGER PRIMARY KEY,record_id INT,property INT,value TEXT);
@@ -76,16 +82,56 @@ INSERT INTO ZWAMESSAGE VALUES(1,'WA1',1,0,'Can we talk on WhatsApp instead',{T0+
  (2,'WA2',1,1,'Sure. Here is the plumber receipt',{T0+86400*7+60-EPOCH},NULL,NULL,1,1);
 '''))
 add('AppDomainGroup-group.net.whatsapp.WhatsApp.shared','Message/Media/61412345678@s.whatsapp.net/a/b/receipt.png',png(rgb=(40,160,80)))
-# Manifest
-def man(c):
-    for d,r,data in files:
-        fid=hashlib.sha1(f'{d}-{r}'.encode()).hexdigest()
-        os.makedirs(os.path.join(B,fid[:2]),exist_ok=True)
-        open(os.path.join(B,fid[:2],fid),'wb').write(data)
-        c.execute('INSERT INTO Files VALUES(?,?,?,1,NULL)',(fid,d,r))
-mkdb(os.path.join(B,'Manifest.db'),'CREATE TABLE Files(fileID TEXT PRIMARY KEY,domain TEXT,relativePath TEXT,flags INT,file BLOB);',man)
+# ---- write the backup twice: plain, and encrypted the way iOS 10.2+ does it
+import plistlib
+from cryptography.hazmat.primitives.keywrap import aes_key_wrap
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives import padding
+PASSWORD=b'test-password'
+def cbc(key, data):
+    p=padding.PKCS7(128).padder(); data=p.update(data)+p.finalize()
+    e=Cipher(algorithms.AES(key), modes.CBC(b'\0'*16)).encryptor(); return e.update(data)+e.finalize()
+def tlv(tag, v):
+    if isinstance(v,int): v=struct.pack('>I',v)
+    return tag+struct.pack('>I',len(v))+v
+def write_backup(bdir, enc):
+    os.makedirs(bdir, exist_ok=True)
+    if enc:
+        dpsl, salt = os.urandom(20), os.urandom(20)
+        pk=hashlib.pbkdf2_hmac('sha1', hashlib.pbkdf2_hmac('sha256', PASSWORD, dpsl, 1000, 32), salt, 1000, 32)
+        ckeys={c: os.urandom(32) for c in range(1,12)}
+        kb=tlv(b'VERS',4)+tlv(b'TYPE',1)+tlv(b'UUID',os.urandom(16))+tlv(b'HMCK',os.urandom(40))+tlv(b'WRAP',0)+tlv(b'SALT',salt)+tlv(b'ITER',1000)+tlv(b'DPWT',1)+tlv(b'DPIC',1000)+tlv(b'DPSL',dpsl)
+        for c,k in ckeys.items():
+            kb+=tlv(b'UUID',os.urandom(16))+tlv(b'CLAS',c)+tlv(b'WRAP',3)+tlv(b'KTYP',0)+tlv(b'WPKY',aes_key_wrap(pk,k))
+    def man(c):
+        for d,r,data in files:
+            fid=hashlib.sha1(f'{d}-{r}'.encode()).hexdigest()
+            os.makedirs(os.path.join(bdir,fid[:2]),exist_ok=True)
+            meta=None
+            if enc:
+                fk=os.urandom(32); cls=3
+                meta=plistlib.dumps({'$version':100000,'$archiver':'NSKeyedArchiver','$top':{'root':plistlib.UID(1)},
+                  '$objects':['$null',{'$class':plistlib.UID(4),'EncryptionKey':plistlib.UID(2),'ProtectionClass':cls,'Size':len(data),'RelativePath':plistlib.UID(5)},
+                    {'$class':plistlib.UID(3),'NS.data':struct.pack('<I',cls)+aes_key_wrap(ckeys[cls],fk)},
+                    {'$classname':'NSMutableData','$classes':['NSMutableData','NSData','NSObject']},
+                    {'$classname':'MBFile','$classes':['MBFile','NSObject']}, r]}, fmt=plistlib.FMT_BINARY)
+                data=cbc(fk,data)
+            open(os.path.join(bdir,fid[:2],fid),'wb').write(data)
+            c.execute('INSERT INTO Files VALUES(?,?,?,1,?)',(fid,d,r,meta))
+    mpath=os.path.join(bdir,'Manifest.db')
+    mkdb(mpath,'CREATE TABLE Files(fileID TEXT PRIMARY KEY,domain TEXT,relativePath TEXT,flags INT,file BLOB);',man)
+    info={'Device Name':'Test iPhone'+(' (encrypted)' if enc else ''),'Last Backup Date':__import__('datetime').datetime(2024,6,20,10,0,0),'Phone Number':'+61 499 000 000','Product Version':'17.5'}
+    open(os.path.join(bdir,'Info.plist'),'wb').write(plistlib.dumps(info))
+    mp={'IsEncrypted':bool(enc),'Version':'10.0'}
+    if enc:
+        mk=os.urandom(32)
+        plain=open(mpath,'rb').read()
+        open(mpath,'wb').write(cbc(mk,plain))
+        mp.update(BackupKeyBag=kb, ManifestKey=struct.pack('<I',4)+aes_key_wrap(ckeys[4],mk))
+    open(os.path.join(bdir,'Manifest.plist'),'wb').write(plistlib.dumps(mp, fmt=plistlib.FMT_BINARY))
+write_backup(B, False)
+write_backup(os.path.join(OUT,'EncryptedBackup','00008030-ENCRYPTED00000'), True)
 os.remove(tmp)
-open(os.path.join(B,'Info.plist'),'w').write('<?xml version="1.0"?><plist version="1.0"><dict><key>Device Name</key><string>Test iPhone</string><key>Last Backup Date</key><date>2024-06-20T10:00:00Z</date><key>Phone Number</key><string>+61 499 000 000</string></dict></plist>')
 # WhatsApp export zip (Android style, day-first, with media)
 txt='''20/06/2024, 9:15 am - Messages and calls are end-to-end encrypted. No one outside of this chat can read them.
 20/06/2024, 9:16 am - Sam Builder: Quote for the fence is $4,200

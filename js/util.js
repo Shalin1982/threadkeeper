@@ -105,9 +105,30 @@
     })[ext] || 'application/octet-stream';
   }
 
-  /** Browsers other than Safari cannot show HEIC, so treat those as files rather than inline images. */
+  /** Images ThreadKeeper can show. HEIC/HEIF (iPhone photos) are converted to JPEG first. */
   function isViewableImage(mime) {
-    return /^image\/(jpeg|png|gif|webp|bmp)$/.test(mime || '');
+    return /^image\/(jpeg|png|gif|webp|bmp|heic|heif)$/.test(mime || '');
+  }
+
+  function isHeic(mime, name) {
+    return /^image\/hei[cf]/.test(mime || '') || /\.hei[cf]$/i.test(name || '');
+  }
+
+  let heicLib = null;
+  /** Convert a HEIC/HEIF blob to JPEG, loading the decoder only the first time it is needed. */
+  async function heicToJpeg(blob) {
+    if (!heicLib) {
+      heicLib = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'vendor/heic2any.min.js';
+        s.onload = () => resolve(window.heic2any);
+        s.onerror = () => reject(new Error('The HEIC photo decoder could not be loaded.'));
+        document.head.appendChild(s);
+      });
+    }
+    const convert = await heicLib;
+    const out = await convert({ blob, toType: 'image/jpeg', quality: 0.88 });
+    return Array.isArray(out) ? out[0] : out;
   }
 
   function download(filename, blob) {
@@ -132,7 +153,7 @@
 
   window.TK = window.TK || {};
   Object.assign(window.TK, {
-    appleToMs, contactKey, prettyHandle, esc, fmt, dayKey, sha256Hex, guessMime, isViewableImage,
+    appleToMs, contactKey, prettyHandle, esc, fmt, dayKey, sha256Hex, guessMime, isViewableImage, isHeic, heicToJpeg,
     download, csvCell, debounce, nextFrame,
   });
 })();

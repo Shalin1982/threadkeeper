@@ -110,7 +110,7 @@
   /**
    * @param db sql.js database for sms.db
    * @param res result object
-   * @param locateAttachment optional (path) => File|null, used when importing a full backup
+   * @param locateAttachment optional (path) => {size, read()}|null, used when importing a full backup
    */
   async function parseSmsDb(db, res, locateAttachment, progress) {
     const t = tables(db);
@@ -164,7 +164,7 @@
         const att = { id, name, mime: a.mime_type || guessMime(name), size: a.total_bytes || 0, available: false };
         if (locateAttachment && a.filename) {
           const f = locateAttachment(a.filename);
-          if (f) { res.attachments.set(id, { file: f, mime: att.mime, name }); att.available = true; att.size = att.size || f.size; }
+          if (f) { res.attachments.set(id, { read: f.read, size: f.size, mime: att.mime, name }); att.available = true; att.size = att.size || f.size; }
         }
         if (!attByMsg.has(a.message_id)) attByMsg.set(a.message_id, []);
         attByMsg.get(a.message_id).push(att);
@@ -319,7 +319,7 @@
         const id = `waa:${m.ZSTANZAID || m.Z_PK}`;
         const att = { id, name, mime: guessMime(name), size: mi.ZFILESIZE || 0, available: false };
         const f = locateMedia ? locateMedia(mi.ZMEDIALOCALPATH) : null;
-        if (f) { res.attachments.set(id, { file: f, mime: att.mime, name }); att.available = true; att.size = att.size || f.size; }
+        if (f) { res.attachments.set(id, { read: f.read, size: f.size, mime: att.mime, name }); att.available = true; att.size = att.size || f.size; }
         atts.push(att);
         if (!text && mi.ZTITLE) text = mi.ZTITLE;
       } else if (!text && WA_TYPES[type]) text = `[${WA_TYPES[type]}]`;
@@ -365,54 +365,97 @@
     }));
   }
 
-  function plistValue(xml, key) {
-    const m = new RegExp(`<key>${key}</key>\\s*<(string|date|integer)>([^<]*)</`).exec(xml);
-    return m ? m[2] : null;
+  function plistDate(v) {
+    if (!v) return null;
+    const d = v instanceof Date ? v : new Date(v);
+    return isNaN(d) ? String(v) : d.toISOString().replace('.000Z', 'Z');
   }
 
-  async function importBackup(backup, progress) {
-    const manifestFile = backup.get('Manifest.db');
-    const manifestBytes = new Uint8Array(await manifestFile.arrayBuffer());
-    if (!isSqlite(manifestBytes)) {
-      throw new Error('This backup is encrypted. In Finder (Mac) or iTunes / Apple Devices (Windows), untick "Encrypt local backup", make a fresh backup, then import it again.');
+  async function readPlist(file) {
+    if (!file) return null;
+    try { return window.TK.plist.parse(new Uint8Array(await file.arrayBuffer())); } catch (e) { return null; }
+  }
+
+  /**
+   * @param askPassword (attempt) => Promise<string|null>, called for encrypted backups.
+   */
+  async function importBackup(backup, progress, askPassword) {
+    const manifestBytes = new Uint8Array(await backup.get('Manifest.db').arrayBuffer());
+    const manifestPlist = await readPlist(backup.get('Manifest.plist'));
+    const encrypted = !isSqlite(manifestBytes);
+
+    const info = (await readPlist(backup.get('Info.plist'))) || {};
+    const deviceName = info['Device Name'] || info['Display Name'] || backup.name;
+    const backupDate = plistDate(info['Last Backup Date'] || (manifestPlist && manifestPlist.Date));
+    const phone = info['Phone Number'] || null;
+    const res = newResult({ id: `backup:${backup.name}`, kind: 'iphone-backup', name: `iPhone backup – ${deviceName}`,
+      details: { device: deviceName, backupDate, phone, folder: backup.root, encrypted, iosVersion: info['Product Version'] || null } });
+
+    let keychain = null;
+    let manifestDbBytes = manifestBytes;
+    if (encrypted) {
+      if (!manifestPlist || !manifestPlist.BackupKeyBag || !manifestPlist.ManifestKey) {
+        throw new Error('This backup is encrypted in an older format ThreadKeeper cannot read (from before iOS 10.2). Make a fresh backup and try again.');
+      }
+      for (let attempt = 1; !keychain; attempt++) {
+        const pw = await askPassword(attempt, deviceName);
+        if (pw == null) throw new Error('Import cancelled: this backup is encrypted and needs its backup password.');
+        keychain = await window.TK.ioscrypto.Keychain.unlock(manifestPlist, pw, progress);
+      }
+      progress('Decrypting backup index…');
+      manifestDbBytes = await keychain.decryptManifestDb(manifestPlist.ManifestKey, manifestBytes);
+      if (!isSqlite(manifestDbBytes)) throw new Error('The backup index could not be decrypted. The backup may be damaged or from an unsupported iOS version.');
     }
-    let deviceName = backup.name, backupDate = null, phone = null;
-    const info = backup.get('Info.plist');
-    if (info) {
-      const xml = await info.text();
-      deviceName = plistValue(xml, 'Device Name') || deviceName;
-      backupDate = plistValue(xml, 'Last Backup Date');
-      phone = plistValue(xml, 'Phone Number');
-    }
-    const res = newResult({ id: `backup:${backup.name}`, kind: 'iphone-backup', name: `iPhone backup – ${deviceName}`, details: { device: deviceName, backupDate, phone, folder: backup.root } });
 
     progress('Reading backup index…');
-    const manifest = await openDb(manifestBytes);
+    const manifest = await openDb(manifestDbBytes);
     const index = new Map();
     const domains = ['HomeDomain', 'MediaDomain', 'AppDomainGroup-group.net.whatsapp.WhatsApp.shared'];
-    for (const r of rows(manifest, `SELECT fileID, domain, relativePath FROM Files WHERE domain IN (${domains.map(() => '?').join(',')})`, domains)) {
-      index.set(`${r.domain}|${r.relativePath}`, r.fileID);
+    const fileCol = encrypted ? ', file' : '';
+    for (const r of rows(manifest, `SELECT fileID, domain, relativePath${fileCol} FROM Files WHERE domain IN (${domains.map(() => '?').join(',')})`, domains)) {
+      index.set(`${r.domain}|${r.relativePath}`, encrypted ? { id: r.fileID, meta: r.file } : { id: r.fileID });
     }
     manifest.close();
+
+    /** Returns { size, read() } for a file in the backup, decrypting it when the backup is encrypted. */
     const fileFor = (domain, rel) => {
-      const id = index.get(`${domain}|${rel}`);
-      if (!id) return null;
-      return backup.get(`${id.slice(0, 2)}/${id}`) || backup.get(id);
+      const e = index.get(`${domain}|${rel}`);
+      if (!e) return null;
+      const f = backup.get(`${e.id.slice(0, 2)}/${e.id}`) || backup.get(e.id);
+      if (!f) return null;
+      let record = null;
+      if (encrypted && e.meta) {
+        try { record = window.TK.plist.unarchive(window.TK.plist.parse(e.meta)); } catch (err) { record = null; }
+      }
+      return {
+        size: record && record.Size != null ? Number(record.Size) : f.size,
+        read: async () => {
+          const bytes = new Uint8Array(await f.arrayBuffer());
+          return keychain && record ? keychain.decryptFile(record, bytes) : bytes;
+        },
+      };
+    };
+    const readDb = async (entry, label) => {
+      const bytes = await entry.read();
+      if (!isSqlite(bytes)) throw new Error(`${label} in this backup could not be read${encrypted ? ' (decryption failed)' : ''}.`);
+      return bytes;
     };
 
     // Contacts first so names are ready.
     const ab = fileFor(...BACKUP_FILES.contacts);
     if (ab) {
       progress('Reading contacts…');
-      const db = await openDb(new Uint8Array(await ab.arrayBuffer()));
-      res.source.counts.contacts = parseAddressBook(db, res); db.close();
+      try {
+        const db = await openDb(await readDb(ab, 'The contacts database'));
+        res.source.counts.contacts = parseAddressBook(db, res); db.close();
+      } catch (e) { res.warnings.push(e.message); }
     }
 
     const sms = fileFor(...BACKUP_FILES.sms);
     if (sms) {
-      progress('Reading Messages database…');
-      const bytes = new Uint8Array(await sms.arrayBuffer());
-      res.source.sha256 = { 'sms.db': await sha256Hex(bytes) };
+      progress(encrypted ? 'Decrypting Messages database…' : 'Reading Messages database…');
+      const bytes = await readDb(sms, 'The Messages database');
+      res.source.sha256 = { [encrypted ? 'sms.db (decrypted)' : 'sms.db']: await sha256Hex(bytes) };
       const db = await openDb(bytes);
       await parseSmsDb(db, res, (path) => {
         const rel = String(path).replace(/^~\//, '').replace(/^\/var\/mobile\//, '').replace(/^\/private\/var\/mobile\//, '');
@@ -424,18 +467,26 @@
     const calls = fileFor(...BACKUP_FILES.calls);
     if (calls) {
       progress('Reading call history…');
-      const db = await openDb(new Uint8Array(await calls.arrayBuffer()));
-      res.source.counts.calls = parseCallHistory(db, res); db.close();
+      try {
+        const bytes = await readDb(calls, 'The call history');
+        res.source.sha256 = Object.assign(res.source.sha256 || {}, { [encrypted ? 'CallHistory.storedata (decrypted)' : 'CallHistory.storedata']: await sha256Hex(bytes) });
+        const db = await openDb(bytes);
+        res.source.counts.calls = parseCallHistory(db, res); db.close();
+      } catch (e) { res.warnings.push(e.message); }
+    } else if (!encrypted) {
+      res.warnings.push('Call history is only included in encrypted iPhone backups. To include calls, tick "Encrypt local backup", make a new backup and import it.');
     }
 
     const wa = fileFor(...BACKUP_FILES.whatsapp);
     if (wa) {
       progress('Reading WhatsApp…');
-      const bytes = new Uint8Array(await wa.arrayBuffer());
-      res.source.sha256 = Object.assign(res.source.sha256 || {}, { 'ChatStorage.sqlite': await sha256Hex(bytes) });
-      const db = await openDb(bytes);
-      await parseWhatsAppDb(db, res, (p) => fileFor(BACKUP_FILES.whatsapp[0], `Message/${p}`) || fileFor(BACKUP_FILES.whatsapp[0], p), progress);
-      db.close();
+      try {
+        const bytes = await readDb(wa, 'The WhatsApp database');
+        res.source.sha256 = Object.assign(res.source.sha256 || {}, { [encrypted ? 'ChatStorage.sqlite (decrypted)' : 'ChatStorage.sqlite']: await sha256Hex(bytes) });
+        const db = await openDb(bytes);
+        await parseWhatsAppDb(db, res, (p) => fileFor(BACKUP_FILES.whatsapp[0], `Message/${p}`) || fileFor(BACKUP_FILES.whatsapp[0], p), progress);
+        db.close();
+      } catch (e) { res.warnings.push(e.message); }
     }
     return res;
   }
@@ -571,7 +622,7 @@
         if (z) {
           progress(`Extracting ${n}…`);
           const bytes = await z.read();
-          res.attachments.set(id, { bytes, mime: att.mime, name: n });
+          res.attachments.set(id, { bytes, size: bytes.length, mime: att.mime, name: n });
           att.available = true; att.size = bytes.length;
         }
         atts.push(att);
@@ -637,7 +688,7 @@
         if (data) {
           const bin = atob(data); const bytes = new Uint8Array(bin.length);
           for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-          res.attachments.set(id, { bytes, mime: att.mime, name }); att.available = true; att.size = bytes.length;
+          res.attachments.set(id, { bytes, size: bytes.length, mime: att.mime, name }); att.available = true; att.size = bytes.length;
         }
         atts.push(att);
       }

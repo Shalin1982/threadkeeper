@@ -34,7 +34,7 @@
         <ol>
           <li>Connect the iPhone to your computer with a cable and tap <b>Trust</b>.</li>
           <li><b>Windows:</b> open the <b>Apple Devices</b> app (or iTunes). <b>Mac:</b> open <b>Finder</b> and click the iPhone in the sidebar.</li>
-          <li>Choose <b>Back up all of the data on your iPhone to this computer</b>. Leave <b>Encrypt local backup</b> unticked.</li>
+          <li>Choose <b>Back up all of the data on your iPhone to this computer</b>. Tick <b>Encrypt local backup</b> if you want phone calls included (Apple only backs up call history when the backup is encrypted). Keep a note of the password.</li>
           <li>Click <b>Back Up Now</b> and wait for it to finish.</li>
           <li>Click <b>Import messages</b> → <b>Choose iPhone backup folder</b> and pick the backup folder:
             <ul>
@@ -151,10 +151,23 @@
       <label class="btn primary">Choose iPhone backup folder<input type="file" id="inFolder" webkitdirectory directory hidden></label>
       <label class="btn">Choose files<input type="file" id="inFiles" multiple accept=".zip,.txt,.xml,.db,.sqlite,.sqlitedb,.storedata" hidden></label>
     </div>
-    <p class="muted small">Folder: an iPhone backup (or the whole Backup folder). Files: WhatsApp exports (.zip/.txt), Android SMS Backup &amp; Restore (.xml), or a copied sms.db / ChatStorage.sqlite.</p>
+    <p class="muted small">Folder: an iPhone backup (or the whole Backup folder), encrypted or not. Files: WhatsApp exports (.zip/.txt), Android SMS Backup &amp; Restore (.xml), or a copied sms.db / ChatStorage.sqlite.</p>
+    <p class="muted small">Your browser may ask whether to “upload” the folder. That is its standard wording: ThreadKeeper only reads the files on this computer and sends nothing anywhere.</p>
   </div>
   <div id="importLog" class="log"></div>
   <div class="dlg-actions"><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<!-- Backup password -->
+<dialog id="dlgPassword" class="dlg">
+  <h2>This backup is encrypted</h2>
+  <form method="dialog" class="form">
+    <p>Enter the backup password for <b id="pwDevice"></b>. This is the password you chose when you ticked “Encrypt local backup”. It is not your iPhone passcode or Apple ID password.</p>
+    <p id="pwError" class="err hidden">That password did not unlock the backup. Please try again.</p>
+    <label>Backup password <input type="password" id="pwInput" autocomplete="off"></label>
+    <p class="muted small">The password is only used on this computer to unlock the backup. It is not saved.</p>
+    <div class="dlg-actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok">Unlock</button></div>
+  </form>
 </dialog>
 
 <!-- Generic chooser -->
@@ -223,6 +236,8 @@
 <script src="js/util.js"></script>
 <script src="js/store.js"></script>
 <script src="js/zip.js"></script>
+<script src="js/plist.js"></script>
+<script src="js/ioscrypto.js"></script>
 <script src="js/importers.js"></script>
 <script src="js/export.js"></script>
 <script src="js/app.js"></script>

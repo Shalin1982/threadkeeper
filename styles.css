@@ -131,7 +131,7 @@ code { background: #eef0f3; padding: 1px 4px; border-radius: 3px; font-size: 12p
 .log { max-height: 220px; overflow: auto; font-size: 12px; margin-top: 10px; }
 .log div { padding: 3px 0; border-bottom: 1px solid #f1f2f4; }
 .log .ok { color: #11743a; }
-.log .err { color: var(--danger); }
+.log .err, p.err { color: var(--danger); }
 .log .warn { color: #8a5a00; }
 .form label { display: block; margin-bottom: 10px; }
 .form label > input:not([type=checkbox]):not([type=radio]) { display: block; width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; margin-top: 3px; }
