@@ -633,8 +633,8 @@
         ${an.orderContacts.length ? `<li>${an.orderContacts.length} messages or calls from ${esc(name)} are dated on or after the protection order was served (${esc(describeOrder(c))}). Whether these breach the order depends on its conditions.</li>` : ''}
         ${orderRespondent(c) === 'me' ? `<li>The protection order names me as the respondent, so contact from ${esc(name)} is not counted against it.</li>` : ''}
         ${an.lateNight.length ? `<li>${an.lateNight.length} messages from ${esc(name)} were sent between 11pm and 5am.</li>` : ''}
-        ${an.bursts.length ? `<li>${an.bursts.length} times ${esc(name)} sent 5 or more messages in a row without a reply from me (largest: ${Math.max(...an.bursts.map((b) => b.count))} messages).</li>` : ''}
-        ${an.callBursts.length ? `<li>${an.callBursts.length} times ${esc(name)} called 3 or more times within 30 minutes.</li>` : ''}
+        ${an.bursts.length ? `<li>${an.bursts.length === 1 ? 'Once' : `${an.bursts.length} times`} ${esc(name)} sent 5 or more messages in a row without a reply from me (largest: ${Math.max(...an.bursts.map((b) => b.count))} messages).</li>` : ''}
+        ${an.callBursts.length ? `<li>${an.callBursts.length === 1 ? 'Once' : `${an.callBursts.length} times`} ${esc(name)} called 3 or more times within 30 minutes.</li>` : ''}
         ${an.trend ? `<li>Confirmed concerning behaviour in the last three months is ${an.trend} compared with the three months before.</li>` : ''}
       </ul>` : ''}`);
 

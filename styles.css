@@ -259,8 +259,9 @@ i.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; ve
 .bf { color: #8a3b00; }
 .ownside { border: 1px solid #e6c48f; background: #fff8ec; border-radius: 10px; padding: 10px 14px; margin: 12px 0; font-size: 13.5px; }
 .stopbox { border: 1px solid var(--line); border-radius: 10px; padding: 4px 14px 10px; margin: 12px 0; background: #fafbfc; }
-.stopcand { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
-.stopcand .ractions { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; white-space: normal; }
+.stopcand { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: #fff; }
+.stopcand > div:not(.ractions) { white-space: pre-wrap; overflow-wrap: anywhere; }
+.stopcand .ractions { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
 .stopmanual { margin-top: 10px; }
 .stopmanual .row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .stopmanual input { padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; min-width: 0; }

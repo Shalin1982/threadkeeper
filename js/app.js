@@ -669,7 +669,7 @@
       const draw = () => {
         const q = $('pickSearch').value.trim().toLowerCase();
         const rows = list.filter((e) => !q || e.name.toLowerCase().includes(q) || e.handle.toLowerCase().includes(q) || e.key.includes(q.replace(/\D/g, '') || '\u0000'));
-        $('pickList').innerHTML = rows.slice(0, PICK_SHOWN).map((e) => `<label><input type="checkbox" data-key="${esc(e.key)}"${ticked.has(e.key) ? ' checked' : ''}> <span>${esc(e.name || e.handle)}${e.name ? ` <span class="muted small">${esc(e.handle)}</span>` : ''}</span><span class="n">${e.n.toLocaleString()} items</span></label>`).join('')
+        $('pickList').innerHTML = rows.slice(0, PICK_SHOWN).map((e) => `<label><input type="checkbox" data-key="${esc(e.key)}"${ticked.has(e.key) ? ' checked' : ''}> <span>${esc(e.name || e.handle)}${e.name ? ` <span class="muted small">${esc(e.handle)}</span>` : ''}</span><span class="n">${e.n.toLocaleString()} item${e.n === 1 ? '' : 's'}</span></label>`).join('')
           + (rows.length > PICK_SHOWN ? `<p class="muted small">${(rows.length - PICK_SHOWN).toLocaleString()} more people. Search to find them.</p>` : '') || '<p class="muted small">Nobody matches that search.</p>';
         $('pickCount').textContent = `${ticked.size.toLocaleString()} ticked of ${list.length.toLocaleString()} people`;
         $('pickChosen').disabled = !ticked.size;
