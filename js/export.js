@@ -32,7 +32,7 @@
           <tr><td>Time zone</td><td>${esc(Intl.DateTimeFormat().resolvedOptions().timeZone || '')} – all times are shown in this zone</td></tr>
           ${srcRows ? `<tr><td colspan="2" style="background:#fff;font-weight:600">Sources</td></tr>${srcRows}` : ''}
         </table>
-        <p>The messages were read directly from the phone's own records using ThreadKeeper, without editing their text, times or senders. The SHA-256 fingerprints identify the exact database files that were read. Items marked with an exhibit number were starred as evidence.</p>
+        <p>${esc(sourceStatement(ctx.sources))} Items marked with an exhibit number were starred as evidence.</p>
       </section>`);
     }
 
@@ -102,6 +102,29 @@
     await printHtml(parts.join(''), (c.caseTitle ? c.caseTitle + ' – ' : '') + ctx.title);
   }
 
+  const SOURCE_KINDS = {
+    'iphone-backup': 'an iPhone backup folder made on a computer (the phone’s own message, contact and call databases inside that backup)',
+    'sms-db': 'a Messages database file that was chosen on its own, not as part of a full phone backup',
+    'whatsapp-db': 'a WhatsApp database file that was chosen on its own',
+    calls: 'a call history database file that was chosen on its own',
+    'whatsapp-export': 'a chat exported from WhatsApp with its “Export chat” option',
+    android: 'an export file made on an Android phone with the SMS Backup & Restore app',
+  };
+  const joinList = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join('; ')}; and ${a[a.length - 1]}`);
+
+  /**
+   * How the records were obtained, worded from what was actually imported. A database file chosen on its own
+   * is not described as "the phone's own records", because ThreadKeeper cannot know where that file came from.
+   */
+  function sourceStatement(sources) {
+    const kinds = [...new Set((sources || []).map((s) => s.kind))].filter((k) => k && k !== 'contacts');
+    const list = kinds.map((k) => SOURCE_KINDS[k] || 'an imported file');
+    const loose = kinds.some((k) => k === 'sms-db' || k === 'whatsapp-db' || k === 'calls');
+    return `The records were read by ThreadKeeper from ${list.length ? joinList(list) : 'the imported files'}. ThreadKeeper reads these files without changing the text, times or senders of messages. `
+      + 'The SHA-256 fingerprint identifies the exact file that was read: if the same file is checked again it gives the same fingerprint.'
+      + (loose ? ' A database file chosen on its own carries no record of which phone or backup it came from, so where that file came from needs to be explained separately.' : '');
+  }
+
   /** Put a document into the print area and open the browser's print window (Save as PDF). */
   async function printHtml(html, docTitle) {
     const root = document.getElementById('print-root');
@@ -141,5 +164,5 @@
   }
 
   window.TK = window.TK || {};
-  window.TK.exporter = { printPdf, csv, printHtml };
+  window.TK.exporter = { printPdf, csv, printHtml, sourceStatement };
 })();

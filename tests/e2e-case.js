@@ -126,8 +126,20 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
 
   // Brief PDF
   await page.evaluate(() => { window.print = () => { window.__printed = true; }; });
+  // Without the declaration the brief is a DRAFT and says how many suggestions are unreviewed.
   await page.click('#briefPdf');
   await page.waitForFunction(() => window.__printed, null, { timeout: 15000 });
+  const draftText = flat(await page.$eval('#print-root', (e) => e.innerText));
+  check(/DRAFT\. The person who prepared this brief has not yet confirmed/.test(draftText), 'an undeclared brief is marked DRAFT on the cover');
+  check(await page.$eval('#print-root .brief', (e) => e.classList.contains('draft')), 'an undeclared brief carries the page watermark class');
+  check(/automated suggestions? ha(s|ve) not been reviewed/.test(draftText), 'the brief states how many suggestions are unreviewed');
+  check(!/Every item has been reviewed/.test(draftText) && !/reviewed by me before being included/.test(draftText), 'the brief no longer claims every item was reviewed');
+  check(/an export file made on an Android phone/.test(draftText) && !/phone’s own databases without/.test(draftText), 'the source statement describes what was actually imported');
+  await page.evaluate(() => { window.dispatchEvent(new Event('afterprint')); window.__printed = false; });
+  await page.check('#briefForm [name=declared]');
+  await page.click('#briefPdf');
+  await page.waitForFunction(() => window.__printed, null, { timeout: 15000 });
+  check(!(await page.$eval('#print-root .brief', (e) => e.classList.contains('draft'))), 'a declared brief is not marked DRAFT');
   const briefText = await page.$eval('#print-root', (e) => e.innerText);
   console.log('BRIEF', flat(briefText).slice(0, 6000));
   await page.emulateMedia({ media: 'print' });

@@ -103,6 +103,16 @@
     return hits;
   }
 
+  /** How many messages still carry a suggestion the user has neither confirmed nor marked not relevant. */
+  function unreviewedCount() {
+    let n = 0;
+    for (const [id, hits] of scan()) {
+      const done = new Set([...confirmedCats(id), ...dismissedCats(id)]);
+      if (hits.some((h) => !done.has(h.cat))) n++;
+    }
+    return n;
+  }
+
   function confirmedCats(id) { return (A.annOf(id) || {}).cats || []; }
   function dismissedCats(id) { return (A.annOf(id) || {}).dismissed || []; }
 
@@ -284,6 +294,8 @@
         <label class="chk"><input type="checkbox" name="laws" checked> Summaries of the relevant law</label>
         <label class="chk"><input type="checkbox" name="images" checked> Pictures in exhibits</label>
         <label class="chk"><input type="checkbox" name="notes" checked> My notes on messages</label>
+        <label class="chk declare"><input type="checkbox" name="declared"> I have read every exhibit and incident in this brief, and each one is accurate and is what I say it is</label>
+        <p class="small muted">Leave the last box unticked and the brief is marked <b>DRAFT</b> on every page. ${unreviewedCount() ? `<span class="warnc">${unreviewedCount().toLocaleString()} suggestion${unreviewedCount() > 1 ? 's have' : ' has'} not been reviewed yet. Unreviewed suggestions are never included in the brief.</span>` : ''}</p>
         <label>Messages of context before and after each exhibit <select name="context"><option value="0">None</option><option value="2">2</option><option value="3" selected>3</option><option value="5">5</option><option value="10">10</option></select></label>
         <p><button class="btn primary big" type="button" id="briefPdf">Create solicitor brief (PDF)</button> <button class="btn" type="button" id="chronoCsv">Chronology spreadsheet (CSV)</button></p>
       </form>
@@ -464,7 +476,8 @@
 
   async function brief() {
     const f = $('briefForm');
-    const opt = { patterns: f.patterns.checked, laws: f.laws.checked, images: f.images.checked, notes: f.notes.checked, context: +f.context.value };
+    const opt = { patterns: f.patterns.checked, laws: f.laws.checked, images: f.images.checked, notes: f.notes.checked, context: +f.context.value, declared: f.declared.checked };
+    const unreviewed = unreviewedCount();
     const c = ci();
     const keys = otherKeys();
     if (!A.S.exhibits.size && !A.S.incidents.size) { A.toast('Confirm some behaviours, star messages or add incidents first.'); return; }
@@ -489,6 +502,7 @@
     // Cover
     P.push(`<section class="b-cover">
       <div class="b-conf">CONFIDENTIAL – prepared for my legal representative</div>
+      ${opt.declared ? '' : '<div class="b-draft">DRAFT. The person who prepared this brief has not yet confirmed that they have read every exhibit and incident in it.</div>'}
       <h1>${esc(c.caseTitle || 'Family violence evidence brief')}</h1>
       <table class="b-kv">
         <tr><td>Prepared by</td><td>${esc(me)}</td></tr>
@@ -502,7 +516,7 @@
         <tr><td>Prepared</td><td>${esc(today)}</td></tr>
       </table>
       <p class="b-note"><b>Please do not publish or post this document.</b> ${esc(LAWS.fla121.summary)}</p>
-      <p class="b-note small">${esc(legal.DISCLAIMER)}</p>
+      <p class="b-note small">${esc(legal.DISCLAIMER)}${opt.declared ? ' I have read every exhibit and incident in this brief.' : ''}</p>
       <ol class="b-toc"><li>Parties and orders</li><li>Summary of concerns</li><li>Chronology</li>${an ? '<li>Contact patterns</li>' : ''}<li>Evidence by type of behaviour</li>${A.S.incidents.size ? '<li>Incidents in my words</li>' : ''}<li>Exhibits</li><li>How the records were obtained</li>${c.solicitorNotes ? '<li>Questions and goals</li>' : ''}${opt.laws ? '<li>Law referred to</li>' : ''}</ol>
     </section>`);
 
@@ -610,12 +624,14 @@
     const srcIds = new Set([...exItems, ...(otherKeys().size ? partyItems() : [])].map((i) => i.sourceId));
     const srcs = A.S.sources.filter((s) => srcIds.has(s.id));
     P.push(`${S('How the records were obtained')}
-      <p>The messages and call records were read directly from ${srcs.length ? 'the following sources' : 'the imported phone records'} using ThreadKeeper, which reads the phone’s own databases without changing the text, times or senders of messages. The SHA-256 fingerprint identifies the exact database file that was read; if the same file is checked again it will give the same fingerprint.</p>
+      <p>${esc(window.TK.exporter.sourceStatement(srcs))}</p>
       <table class="b-table"><thead><tr><th>Source</th><th>Details</th></tr></thead><tbody>
       ${srcs.map((s) => `<tr><td>${esc(s.name)}</td><td>Imported ${esc(fmt.iso(s.importedAt))}${s.details && s.details.backupDate ? `; backup made ${esc(s.details.backupDate)}` : ''}${s.details && s.details.encrypted ? '; encrypted backup, decrypted with the owner’s password' : ''}
         ${Object.entries(s.sha256 || {}).filter(([, h]) => h).map(([fn, h]) => `<br>SHA-256 ${esc(fn)}: <span class="mono">${esc(h)}</span>`).join('')}</td></tr>`).join('')}
       </tbody></table>
-      <p>Exhibits were selected by me. The complete, unfiltered records (including all messages between the exhibits) remain available and can be produced in full. Automated suggestions were reviewed by me before being included.</p>`);
+      <p>Exhibits were selected by me. The complete, unfiltered records (including all messages between the exhibits) remain available and can be produced in full.</p>
+      <p>${opt.declared ? 'I have read every exhibit and incident in this brief, and each one is accurate and is what I say it is.' : '<b>DRAFT:</b> I have not yet confirmed that I have read every exhibit and incident in this brief.'}
+        ThreadKeeper’s automated suggestions are word matches, not evidence. Only messages I confirmed or starred myself appear here.${unreviewed ? ` ${unreviewed.toLocaleString()} automated suggestion${unreviewed > 1 ? 's have' : ' has'} not been reviewed and ${unreviewed > 1 ? 'are' : 'is'} not included.` : ''}</p>`);
 
     if (c.solicitorNotes) P.push(`${S('Questions and goals')}<div class="pre">${esc(c.solicitorNotes)}</div>`);
     if (opt.laws) {
@@ -624,7 +640,7 @@
     }
     P.push(`<div class="p-end">— End of brief —</div>`);
     A.busy(null);
-    await window.TK.exporter.printHtml(`<div class="brief">${P.join('')}</div>`, `${c.caseTitle || 'Evidence brief'} – solicitor brief`);
+    await window.TK.exporter.printHtml(`<div class="brief${opt.declared ? '' : ' draft'}">${P.join('')}</div>`, `${c.caseTitle || 'Evidence brief'} – solicitor brief${opt.declared ? '' : ' (DRAFT)'}`);
   }
 
   function chronologyCsv() {

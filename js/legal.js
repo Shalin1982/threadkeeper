@@ -322,7 +322,7 @@
     { name: 'Policelink (non-urgent police)', phone: '131 444' },
   ];
 
-  const DISCLAIMER = 'ThreadKeeper highlights possible indicators by matching words and patterns. It does not decide whether any conduct is domestic or family violence or breaks any law, and it can miss things or flag innocent messages. Every item has been reviewed by the person who prepared this document. The law summaries are plain-English summaries of Queensland and Commonwealth law, not the statutory text, and are not legal advice: check the current authorised legislation and get advice from a lawyer.';
+  const DISCLAIMER = 'ThreadKeeper highlights possible indicators by matching words and patterns. It does not decide whether any conduct is domestic or family violence or breaks any law, and it can miss things or flag innocent messages. The law summaries are plain-English summaries of Queensland and Commonwealth law, not the statutory text, and are not legal advice: check the current authorised legislation and get advice from a lawyer.';
 
   window.TK = window.TK || {};
   window.TK.legal = { LAWS, CATEGORIES, byId, scanText, isStopRequest, analyse, SUPPORT, DISCLAIMER, monthKey, DAY };

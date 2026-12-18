@@ -313,6 +313,10 @@ table.p-table td.p-text { width: 55%; }
 .b-cover { page-break-after: always; }
 .b-conf { font-weight: 700; letter-spacing: .02em; color: #8f1c13; border: 1.5px solid #8f1c13; display: inline-block; padding: 1mm 3mm; margin-bottom: 4mm; }
 .b-cover h1 { font-size: 20pt; margin: 0 0 4mm; }
+.b-draft { font-weight: 700; color: #8f1c13; background: #fdeceb; border: 1.5px dashed #8f1c13; padding: 2mm 3mm; margin: 0 0 4mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* Unconfirmed briefs carry a DRAFT mark on every printed page (fixed elements repeat on each page). */
+.brief.draft::before { content: "DRAFT"; position: fixed; top: 38%; left: 0; right: 0; text-align: center; font-size: 110pt; font-weight: 800; letter-spacing: .08em; color: rgba(143, 28, 19, .10); transform: rotate(-28deg); pointer-events: none; z-index: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.brief-opts .declare { flex-basis: 100%; font-weight: 600; }
 .b-h2 { font-size: 14pt; margin: 8mm 0 3mm; border-bottom: 1.5px solid #333; padding-bottom: 1mm; page-break-after: avoid; }
 .b-h3 { font-size: 11pt; margin: 5mm 0 2mm; page-break-after: avoid; }
 .b-kv, .b-table { border-collapse: collapse; width: 100%; margin: 2mm 0; font-size: 9.5pt; }
