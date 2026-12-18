@@ -137,6 +137,9 @@ code { background: #eef0f3; padding: 1px 4px; border-radius: 3px; font-size: 12p
 .form label > input:not([type=checkbox]):not([type=radio]) { display: block; width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; margin-top: 3px; }
 .form label.chk { display: flex; margin-bottom: 6px; }
 .form fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0 0 10px; padding: 8px 12px; }
+.form .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+@media (max-width: 560px) { .form .grid2 { grid-template-columns: 1fr; } }
+.form label.chk { gap: 6px; align-items: center; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .choose-options { display: flex; flex-direction: column; gap: 6px; }
 .choose-options .btn { justify-content: flex-start; }
@@ -192,6 +195,69 @@ code { background: #eef0f3; padding: 1px 4px; border-radius: 3px; font-size: 12p
   input, select, textarea { font-size: 16px !important; } /* stops iPhone zooming into fields */
 }
 
+/* ------------------------------------------------------------ Case builder */
+.btn.exit { background: #b42318; border-color: #b42318; color: #fff; }
+.btn.exit:hover { background: #8f1c13; }
+.case-wrap { flex: 1; overflow: auto; padding: 16px 24px 60px; max-width: 1150px; margin: 0 auto; width: 100%; }
+.csec { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+.csec h2 { margin: 0 0 10px; font-size: 18px; }
+.csec h3 { font-size: 15px; margin: 14px 0 6px; }
+.csec.safety { background: #fff4f2; border-color: #f4c7c0; font-size: 13px; }
+.csec.safety .small { margin-top: 6px; color: #5b2a24; }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; margin-bottom: 10px; }
+.kv div { display: flex; flex-direction: column; }
+.kv span { color: var(--muted); font-size: 12px; }
+.warnc { color: #8a3b00; }
+.catcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 8px; }
+.catcard { text-align: left; border: 1px solid var(--line); background: #fafbfc; border-radius: 10px; padding: 10px 12px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font: inherit; color: inherit; }
+.catcard.on { border-color: var(--accent); background: var(--accent-soft); }
+.catcard span { font-size: 12px; color: var(--muted); display: flex; gap: 8px; }
+.catcard em { color: #8a3b00; font-style: normal; font-weight: 600; }
+.catcard strong { color: #11743a; }
+.review { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
+.review-head { display: flex; flex-direction: column; gap: 2px; }
+.review-head h3 { margin: 0; }
+.law-refs { margin: 8px 0; }
+details.law { font-size: 13px; margin: 3px 0; }
+details.law summary { cursor: pointer; color: var(--accent); }
+details.law p { margin: 4px 0 8px 14px; color: #333; }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; align-items: center; }
+.rrow { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
+.rctx { font-size: 12px; color: var(--muted); padding: 2px 0 2px 10px; border-left: 2px solid #e4e6ea; }
+.rctx span { font-weight: 600; }
+.rmain { padding: 6px 0; }
+.rmeta { font-size: 12px; color: var(--muted); }
+.rtext { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; }
+.rtext mark { background: #ffe08a; padding: 0 2px; border-radius: 3px; }
+.ractions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; margin-bottom: 10px; }
+.tile { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; }
+.tile b { font-size: 24px; }
+.tile span { font-size: 13px; }
+.tile small { color: var(--muted); font-size: 11.5px; }
+.bars { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.bar { display: grid; grid-template-columns: 80px 1fr 40px 1fr 40px 120px; gap: 6px; align-items: center; }
+.bt { background: #f1f2f4; height: 10px; border-radius: 5px; overflow: hidden; }
+.bt i, i.key { display: block; height: 100%; }
+i.them, .pbar.them { background: #c2410c; }
+i.me, .pbar.me { background: #1f5fbf; }
+i.key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: middle; }
+.bf { color: #8a3b00; }
+.inclist .inc { border-left: 3px solid var(--accent); padding: 6px 10px; margin: 6px 0; background: #fafbfc; border-radius: 0 8px 8px 0; }
+.brief-opts { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }
+.brief-opts p { width: 100%; }
+.catgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 2px 10px; }
+.form textarea { display: block; width: 100%; padding: 7px 9px; border: 1px solid var(--line); border-radius: 6px; margin-top: 3px; font: inherit; }
+.form select { display: block; width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; margin-top: 3px; }
+.dsec { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
+.dsec h4 { margin: 8px 0 4px; font-size: 13px; }
+.catlist { display: flex; flex-direction: column; gap: 2px; }
+.catlist label { display: flex; gap: 6px; align-items: flex-start; }
+.sugg { background: #ffe08a; color: #5a4300; border-radius: 6px; padding: 0 5px; font-size: 10.5px; }
+.tagchip.cat { background: #fde2dc; color: #7a1d0f; }
+#dIncident { width: 100%; margin-top: 6px; padding: 5px; border: 1px solid var(--line); border-radius: 6px; }
+@media (max-width: 700px) { .case-wrap { padding: 10px; } .bar { grid-template-columns: 62px 1fr 30px 1fr 30px; } .bf { display: none; } .actions .btn.exit { flex: 0 0 auto; } }
+
 /* ------------------------------------------------------------ Print / PDF */
 #print-root { display: none; }
 @media print {
@@ -233,3 +299,34 @@ table.p-table tr { page-break-inside: avoid; break-inside: avoid; }
 table.p-table thead { display: table-header-group; }
 table.p-table td.p-text { width: 55%; }
 .p-end { text-align: center; margin-top: 6mm; font-size: 9pt; color: #555; }
+
+/* Solicitor brief */
+.brief { font-size: 10pt; line-height: 1.4; }
+.b-cover { page-break-after: always; }
+.b-conf { font-weight: 700; letter-spacing: .02em; color: #8f1c13; border: 1.5px solid #8f1c13; display: inline-block; padding: 1mm 3mm; margin-bottom: 4mm; }
+.b-cover h1 { font-size: 20pt; margin: 0 0 4mm; }
+.b-h2 { font-size: 14pt; margin: 8mm 0 3mm; border-bottom: 1.5px solid #333; padding-bottom: 1mm; page-break-after: avoid; }
+.b-h3 { font-size: 11pt; margin: 5mm 0 2mm; page-break-after: avoid; }
+.b-kv, .b-table { border-collapse: collapse; width: 100%; margin: 2mm 0; font-size: 9.5pt; }
+.b-kv td, .b-table td, .b-table th { border: 1px solid #bbb; padding: 1.4mm 2mm; vertical-align: top; text-align: left; }
+.b-kv td:first-child { width: 30%; background: #f3f4f6; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.b-table th { background: #eceef2; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.b-table tr, .b-msg, .b-law, .b-inc { page-break-inside: avoid; break-inside: avoid; }
+.b-table thead { display: table-header-group; }
+.b-note { font-size: 9.5pt; border-left: 3px solid #8f1c13; padding-left: 3mm; }
+.b-toc { font-size: 10pt; }
+.b-list li { margin-bottom: 1.5mm; }
+.b-block { border: 1px solid #bbb; border-radius: 2mm; padding: 2mm 3mm; margin: 3mm 0 5mm; }
+.b-bhead { font-weight: 700; font-size: 9.5pt; border-bottom: 1px solid #ddd; padding-bottom: 1mm; margin-bottom: 1mm; }
+.b-day { font-size: 8.5pt; font-weight: 700; color: #444; margin: 2mm 0 1mm; }
+.b-msg { padding: 1mm 2mm; margin: .8mm 0; border-radius: 1.5mm; }
+.b-msg.ctx { color: #555; font-size: 9pt; }
+.b-msg.ctx.me { margin-left: 15mm; }
+.b-msg.ex { border: 1.5px solid #c79100; background: #fff8e1; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.b-msg.ex.me { margin-left: 15mm; }
+.b-meta { font-size: 8pt; color: #444; }
+.b-cats { font-size: 8.5pt; color: #7a1d0f; margin-top: 1mm; }
+.pbar { display: inline-block; height: 2.5mm; vertical-align: middle; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pre { white-space: pre-wrap; }
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 8pt; word-break: break-all; }
+.b-law p { margin: 1mm 0 3mm; font-size: 9.5pt; }

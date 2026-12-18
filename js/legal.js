@@ -1,0 +1,317 @@
+/*
+ * ThreadKeeper – legal reference library, behaviour indicators and pattern analysis.
+ *
+ * IMPORTANT: everything here produces *possible indicators* for a person and their lawyer to review.
+ * It never decides that conduct is domestic or family violence or that any law was broken.
+ * The law summaries are plain-English summaries, not the statutory text. Check the current
+ * authorised versions (links below) before relying on them. Jurisdiction: Queensland + Commonwealth.
+ */
+(function () {
+  'use strict';
+
+  const QLD_DFVPA = 'https://www.legislation.qld.gov.au/view/html/inforce/current/act-2012-005';
+  const QLD_CC = 'https://www.legislation.qld.gov.au/view/html/inforce/current/act-1899-009';
+  const CTH_FLA = 'https://www.legislation.gov.au/C2004A00275/latest/text';
+
+  /** Plain-English summaries of the provisions the categories refer to. */
+  const LAWS = {
+    dfvpa8: {
+      cite: 'Domestic and Family Violence Protection Act 2012 (Qld) s 8',
+      title: 'Meaning of domestic violence',
+      summary: 'Behaviour towards a person in a relevant relationship (including a current or former intimate partner or family member) that is physically or sexually abusive; emotionally or psychologically abusive; economically abusive; threatening; coercive; or in any other way controls or dominates the person and causes them to fear for their safety or wellbeing or that of someone else. Examples in the Act include threatening injury or death, damaging or threatening to damage property, threatening suicide or self-harm to torment, intimidate or frighten, harming or threatening to harm an animal to control or coerce, unauthorised surveillance, and unlawful stalking.',
+      url: QLD_DFVPA,
+    },
+    dfvpa8surv: {
+      cite: 'Domestic and Family Violence Protection Act 2012 (Qld) s 8 (unauthorised surveillance)',
+      title: 'Unauthorised surveillance',
+      summary: 'Unreasonable monitoring or tracking of a person’s movements, activities or interpersonal associations without their consent, including by using technology. Examples given include reading a person’s text messages, monitoring their email, browser history or social media accounts, and tracking them with GPS.',
+      url: QLD_DFVPA,
+    },
+    dfvpa10: {
+      cite: 'Domestic and Family Violence Protection Act 2012 (Qld) s 10',
+      title: 'Exposing a child to domestic violence',
+      summary: 'A child is exposed to domestic violence if the child sees or hears it, or experiences its effects (for example, overhearing threats, or experiencing financial stress caused by economic abuse).',
+      url: QLD_DFVPA,
+    },
+    dfvpa11: {
+      cite: 'Domestic and Family Violence Protection Act 2012 (Qld) s 11',
+      title: 'Emotional or psychological abuse',
+      summary: 'Behaviour that torments, intimidates, harasses or is offensive to the other person. The Act’s examples include repeatedly contacting a person by phone, SMS, email or social media without their consent; repeated derogatory taunts (including racial taunts); and preventing a person from making or keeping connections with family, friends or culture.',
+      url: QLD_DFVPA,
+    },
+    dfvpa12: {
+      cite: 'Domestic and Family Violence Protection Act 2012 (Qld) s 12',
+      title: 'Economic abuse',
+      summary: 'Behaviour that is coercive, deceptive or unreasonably controls another person, without their consent, in a way that denies them economic or financial autonomy, or that withholds or threatens to withhold financial support needed for reasonable living expenses when they depend on it.',
+      url: QLD_DFVPA,
+    },
+    dfvpa177: {
+      cite: 'Domestic and Family Violence Protection Act 2012 (Qld) s 177',
+      title: 'Contravening a domestic violence order',
+      summary: 'A respondent who has been served with, or told about, a domestic violence order (including a temporary protection order) and contravenes it commits an offence. Maximum penalty 120 penalty units or 3 years’ imprisonment, higher where there is a previous conviction within 5 years. Whether particular contact breaches an order depends on that order’s exact conditions.',
+      url: QLD_DFVPA,
+    },
+    cc334c: {
+      cite: 'Criminal Code (Qld) s 334C',
+      title: 'Coercive control (offence from 26 May 2025)',
+      summary: 'An adult in a domestic relationship commits an offence by engaging in a course of conduct against another person, made up of domestic violence on more than one occasion, intending to coerce or control them, where the conduct could reasonably be expected to cause them harm. Maximum penalty 14 years’ imprisonment. Applies to conduct from 26 May 2025.',
+      url: QLD_CC,
+    },
+    cc33a: {
+      cite: 'Criminal Code (Qld) ch 33A',
+      title: 'Unlawful stalking, intimidation, harassment or abuse',
+      summary: 'Offence of conduct (for example following, loitering near, watching, contacting by any means including technology, or leaving offensive material) directed at a person, on more than one occasion or protracted, that would cause a reasonable person apprehension, fear, or detriment.',
+      url: QLD_CC,
+    },
+    fla4ab: {
+      cite: 'Family Law Act 1975 (Cth) s 4AB(1)–(2)',
+      title: 'Family violence (Family Law Act)',
+      summary: 'Violent, threatening or other behaviour by a person that coerces or controls a member of their family, or causes the family member to be fearful. Examples include assault, sexual assault or other sexually abusive behaviour, stalking, repeated derogatory taunts, intentionally damaging or destroying property, intentionally harming an animal, economic or financial abuse, preventing the family member from making or keeping connections with family, friends or culture, and unlawfully depriving a person of liberty.',
+      url: CTH_FLA,
+    },
+    fla4ab2a: {
+      cite: 'Family Law Act 1975 (Cth) s 4AB(2)(g), (2A)',
+      title: 'Economic or financial abuse (from 10 June 2025)',
+      summary: 'Economic or financial abuse is an example of family violence. Since 10 June 2025 the Act sets out examples separately, such as unreasonably denying a family member financial autonomy, unreasonably withholding financial support needed for reasonable living expenses, and controlling finances or spending. The economic effect of family violence is also now a factor in property and spousal maintenance decisions.',
+      url: CTH_FLA,
+    },
+    fla4ab3: {
+      cite: 'Family Law Act 1975 (Cth) s 4AB(3)–(4)',
+      title: 'Children exposed to family violence',
+      summary: 'A child is exposed to family violence if the child sees or hears family violence or otherwise experiences its effects, for example overhearing threats or seeing the aftermath of an assault.',
+      url: CTH_FLA,
+    },
+    fla60cc: {
+      cite: 'Family Law Act 1975 (Cth) s 60CC',
+      title: 'Best interests of the child',
+      summary: 'In parenting matters the court must consider the child’s best interests. The first listed consideration is promoting the safety of the child and of each person who cares for the child, including safety from family violence, abuse, neglect or other harm. History of family violence and any family violence orders are relevant.',
+      url: CTH_FLA,
+    },
+    fla121: {
+      cite: 'Family Law Act 1975 (Cth) s 121',
+      title: 'Restriction on publishing family law proceedings',
+      summary: 'It is generally an offence to publish (for example online or on social media) an account of family law proceedings that identifies a party, a witness or a related person. Giving the material to your own lawyer is not publishing it. Do not post this material publicly.',
+      url: CTH_FLA,
+    },
+  };
+
+  /*
+   * Behaviour categories. Patterns are deliberately conservative phrases, matched case-insensitively
+   * against messages written BY THE OTHER PARTY. Every match is only a suggestion for review.
+   */
+  const W = (s) => new RegExp(s, 'i');
+  const CATEGORIES = [
+    {
+      id: 'threats', label: 'Threats of violence or harm', laws: ['dfvpa8', 'fla4ab', 'cc334c'],
+      help: 'Threats to hurt, kill or harm you, your children, family or others.',
+      patterns: [
+        W("\\b(i'?ll|i will|gonna|going to|i'?m going to)\\s+(kill|hurt|bash|smash|stab|strangle|choke|shoot|bury|destroy|end)\\s+(you|u|ya|him|her|them|the kids|your)"),
+        W("\\byou'?re (dead|gonna die|finished|going to die)\\b"), W('\\bwatch your back\\b'), W("\\byou('?ll| will) (regret|pay for) (this|it|that)\\b"),
+        W("\\b(i'?ll|i will|gonna|going to) make (you|u) (pay|suffer|sorry|regret)\\b"), W('\\bnext time (i|you) won.?t be so lucky\\b'), W('\\bbreak your (neck|legs?|face|jaw)\\b'),
+        W('\\b(kill|hurt) (you|u) and\\b'), W("\\bno one (will|would) (find|miss) you\\b"),
+      ],
+    },
+    {
+      id: 'selfharm', label: 'Threats of suicide or self-harm used to pressure', laws: ['dfvpa8'],
+      help: 'Threatening suicide or self-harm to frighten, torment or control. If someone is in danger, call 000.',
+      patterns: [W("\\b(i'?ll|i will|gonna|going to) (kill|hurt) myself\\b"), W("\\b(end it all|end my life|take my (own )?life)\\b"), W("\\byou('?ll| will) be sorry when i'?m (gone|dead)\\b"), W("\\bif you (leave|go)[^.]{0,40}\\b(kill|hurt) myself\\b")],
+    },
+    {
+      id: 'children', label: 'Threats or control involving the children', laws: ['dfvpa11', 'fla4ab', 'fla4ab3', 'fla60cc'],
+      help: 'Using the children to threaten, punish or control, refusing agreed time or handovers, or turning the children against a parent.',
+      patterns: [
+        W("\\byou('?ll| will) never see (the |your |my |our )?(kids|children|son|daughter|baby|them) again\\b"), W("\\b(i'?ll|i will|gonna) (take|keep) (the |our |my )?(kids|children|baby)\\b"),
+        W("\\b(won'?t|will not|not) (bring|be bringing|return|drop) (them|the kids|the children|him|her) (back|off)\\b"), W("\\bno (more )?(handover|changeover|contact) (today|this week|this weekend|until)\\b"),
+        W('\\b(the kids|they) (hate|don.?t want|don.?t love) you\\b'), W("\\b(i'?ll|i will) tell (the kids|them) (what|that|about)\\b"), W('\\bunfit (mother|father|parent)\\b'),
+        W("\\b(call|ring|report you to) (child safety|docs|child services)\\b"),
+      ],
+    },
+    {
+      id: 'degrading', label: 'Insults, degrading or derogatory language', laws: ['dfvpa11', 'fla4ab'],
+      help: 'Name-calling, humiliation and repeated derogatory taunts.',
+      patterns: [
+        W('\\b(slut|whore|bitch|cunt|skank|retard|psycho|piece of shit|pos|loser|worthless|useless|pathetic|disgusting|scum)\\b'),
+        W("\\b(you'?re|ur|you are) (so )?(stupid|crazy|insane|fat|ugly|a joke|nothing|nobody|mental|unhinged)\\b"),
+        W("\\bno ?one (will|would) (ever )?(believe|want|love) you\\b"), W("\\b(nobody|no one) cares about you\\b"),
+      ],
+    },
+    {
+      id: 'monitoring', label: 'Monitoring, tracking or surveillance', laws: ['dfvpa8surv', 'cc334c'],
+      help: 'Checking where you are and who you are with, demanding photos or location, reading your phone or accounts, tracking.',
+      patterns: [
+        W('\\bwhere (are|r) (you|u)\\b'), W('\\bwho (are|were|r) (you|u) (with|talking to|texting|messaging)\\b'), W("\\b(send|share) (me )?(a )?(photo|pic|picture|video) of (where|who)\\b"),
+        W('\\b(share|turn on|send me) (your )?(location|live location|find my)\\b'), W("\\bi (saw|know) (you|u) (were|was|at|went)\\b"), W("\\bi know where (you|u|ya) (are|live|work|go)\\b"),
+        W('\\bi (checked|went through|read|looked at|logged into) your (phone|messages|texts|email|facebook|instagram|account|bank)\\b'), W("\\b(tracking|tracked|gps|air ?tag|tile tracker)\\b"),
+        W("\\bwhy (didn'?t|haven'?t) you (answer|reply|respond|pick up)\\b"),
+        W("\\b(your|ur) (location|find my|gps) (is |was )?(off|turned off|disabled)\\b"), W("\\bturn (your |ur )?(location|find my)( back)? on\\b"),
+        W("\\b(give|send|tell) me (your |ur )?(phone |email |facebook |instagram )?(passcode|password|pin|login)\\b"),
+      ],
+    },
+    {
+      id: 'isolation', label: 'Isolating from family, friends or support', laws: ['dfvpa11', 'fla4ab', 'cc334c'],
+      help: 'Stopping you seeing or talking to family, friends, workmates or support services.',
+      patterns: [
+        W("\\b(you'?re|you are) not (allowed|going) to (see|talk to|go to|visit)\\b"), W("\\b(stay away from|don'?t (talk|speak) to|cut off|stop seeing) (your )?(mum|mom|dad|mother|father|family|friends?|sister|brother|parents)\\b"),
+        W('\\bi forbid you\\b'), W("\\b(your )?(family|friends|mum|mom|sister) (are|is) (poison|toxic|against us|the problem)\\b"),
+        W("\\byou (can'?t|cannot|won'?t) go (out|to work|anywhere)\\b"),
+      ],
+    },
+    {
+      id: 'economic', label: 'Economic or financial control', laws: ['dfvpa12', 'fla4ab2a', 'cc334c'],
+      help: 'Controlling money, withholding support, taking pay or cards, stopping work or study, running up debt in your name.',
+      patterns: [
+        W("\\b(i'?ll|i will|gonna|going to|i'?ve) (cut you off|stop (the |all )?(payments?|money|support|child support)|cancel your (card|account))\\b"),
+        W("\\byou (won'?t|will not|wont) get (a cent|anything|a dollar|any money|nothing)\\b"), W("\\b(give|hand) me your (pay|wages|card|pin|password|money)\\b"),
+        W("\\b(quit|leave) your (job|work|study|course)\\b"), W("\\bnot (paying|giving you) (a cent|anything|for)\\b"), W("\\bit'?s my money\\b"),
+        W('\\b(you owe me|pay me back or)\\b'), W("\\b(froze|closed|emptied|took) (the|our|your) (account|card|savings)\\b"),
+        W("\\b(i'?ve|i have|i) (cancelled|canceled|stopped|blocked|frozen|froze) (your|ur|the) (card|account|access|phone)\\b"), W("\\bi('?ll| will)? decide (what|how much) (you|u) (spend|get|buy)\\b"),
+        W("\\byou don'?t need (money|a job|your own (money|account))\\b"),
+      ],
+    },
+    {
+      id: 'coercion', label: 'Demands, ultimatums and coercion', laws: ['cc334c', 'dfvpa8', 'fla4ab'],
+      help: 'Ultimatums, “or else”, deadlines with threatened consequences, demands for obedience.',
+      patterns: [
+        W('\\bor else\\b'), W("\\b(you (have|got) until|last chance|final warning)\\b"), W("\\bdo (what|as) i (say|tell you)\\b"), W("\\byou (better|had better|'d better)\\b"),
+        W("\\bif you don'?t[^.?!]{0,60}\\b(i'?ll|i will|you'?ll|you will)\\b"), W("\\byou('?re| are) (mine|not going anywhere)\\b"),
+        W("\\b(answer|pick up|reply to) (me|your phone|my calls?)[ .,!]*(now|right now|immediately)\\b"),
+      ],
+    },
+    {
+      id: 'stalking', label: 'Turning up, following or watching', laws: ['dfvpa11', 'cc33a', 'cc334c'],
+      help: 'Saying they are outside, coming over uninvited, following or watching you.',
+      patterns: [
+        W("\\bi'?m (outside|out the front|downstairs|at your (house|place|work|door|mum'?s))\\b"), W("\\b(i'?ll|i will|gonna|going to) (come|turn up|show up) (to|at|round|over)\\b"),
+        W('\\bi (followed|have been following|was following|watched|have been watching|am watching|been watching) (you|u)\\b'), W("\\b(saw|seen) your car\\b"),
+        W("\\bi'?m watching (you|u)\\b"),
+      ],
+    },
+    {
+      id: 'property', label: 'Damage to property or harm to pets', laws: ['dfvpa8', 'fla4ab'],
+      help: 'Damaging or threatening to damage property, or harming or threatening pets.',
+      patterns: [
+        W("\\b(i'?ll|i will|gonna|going to|i) (smash|break|burn|wreck|trash|key|destroy|smashed|broke|burnt|burned|wrecked|trashed|keyed) (your|the|ur) (car|phone|stuff|things|house|place|tv|clothes|windows?)\\b"),
+        W("\\b(kill|hurt|get rid of|drown|poison) (the|your|ur) (dog|cat|pet|puppy|horse|bird)\\b"),
+      ],
+    },
+    {
+      id: 'sexual', label: 'Sexual coercion or image-based abuse', laws: ['dfvpa8', 'fla4ab'],
+      help: 'Pressuring for sex or intimate images, or threatening to share intimate images.',
+      patterns: [
+        W("\\b(send|show) me (nudes|naked|your body|pics of you)\\b"), W("\\b(i'?ll|i will|gonna) (post|share|send|show) (your|the) (nudes|pics|photos|videos|tape)\\b"),
+        W('\\byou owe me (sex|it)\\b'),
+      ],
+    },
+    {
+      id: 'exposure', label: 'Threats to expose, report or ruin reputation', laws: ['dfvpa11', 'cc334c'],
+      help: 'Threatening to tell your employer, family or the public, make false reports, or ruin your reputation.',
+      patterns: [
+        W("\\b(i'?ll|i will|gonna|going to) (tell|ring|call|email) (everyone|your (boss|work|employer|family|mum|mom|friends))\\b"),
+        W("\\b(i'?ll|i will|gonna) (post|put) (it|this|everything) (online|on facebook|on social media|everywhere)\\b"), W("\\b(ruin|destroy) your (life|career|reputation|name)\\b"),
+        W("\\b(i'?ll|i will) (make sure|see to it) (you|u) (lose|never)\\b"),
+      ],
+    },
+  ];
+
+  /** Your own messages asking for contact to stop (used for the "contact after a request to stop" pattern). */
+  const STOP_REQUESTS = [
+    W("\\b(stop|quit) (contacting|messaging|texting|calling|harassing) me\\b"), W("\\bleave me alone\\b"), W("\\b(do not|don'?t) (contact|message|text|call) me\\b"),
+    W("\\b(only )?contact (me )?(only )?(through|via) (my )?(lawyer|solicitor)\\b"), W("\\bno (further )?contact\\b"), W("\\bi (do not|don'?t) want (any )?(more )?contact\\b"),
+  ];
+
+  const byId = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
+
+  /** Suggest categories for one message: returns [{cat, match}] (empty when nothing matched). */
+  function scanText(text) {
+    if (!text) return [];
+    const hits = [];
+    for (const c of CATEGORIES) {
+      for (const re of c.patterns) {
+        const m = re.exec(text);
+        if (m) { hits.push({ cat: c.id, match: m[0] }); break; }
+      }
+    }
+    return hits;
+  }
+
+  function isStopRequest(text) { return !!text && STOP_REQUESTS.some((re) => re.test(text)); }
+
+  /* ---------------------------------------------------------------- pattern analysis */
+
+  const DAY = 86400000;
+  function monthKey(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+
+  /**
+   * items: messages and calls involving the other party, sorted by time.
+   * isTheirs(item) → true when the other party sent / made it.
+   * opts: { order: {served, conditions[]}, confirmed: Map id→cats[] }
+   */
+  function analyse(items, isTheirs, opts) {
+    const o = opts || {};
+    const res = {
+      total: items.length, theirs: 0, mine: 0, theirCalls: 0, missedFromThem: 0,
+      months: new Map(), lateNight: [], bursts: [], callBursts: [], stopRequests: [], afterStop: [], orderContacts: [],
+      first: items.length ? items[0].ts : null, last: items.length ? items[items.length - 1].ts : null,
+    };
+    let run = [];
+    let callRun = [];
+    const flush = () => { if (run.length >= 5) res.bursts.push({ start: run[0].ts, end: run[run.length - 1].ts, count: run.length, ids: run.map((x) => x.id) }); run = []; };
+    const flushCalls = () => { if (callRun.length >= 3) res.callBursts.push({ start: callRun[0].ts, end: callRun[callRun.length - 1].ts, count: callRun.length, ids: callRun.map((x) => x.id) }); callRun = []; };
+    let firstStop = null;
+    const served = o.order && o.order.served ? new Date(o.order.served + 'T00:00:00').getTime() : null;
+
+    for (const it of items) {
+      const theirs = isTheirs(it);
+      const mk = monthKey(it.ts);
+      if (!res.months.has(mk)) res.months.set(mk, { theirs: 0, mine: 0, flagged: 0, calls: 0 });
+      const m = res.months.get(mk);
+      if (it._call) {
+        if (theirs) {
+          res.theirCalls++; m.calls++;
+          if (!it.answered && !it.duration) res.missedFromThem++;
+          if (callRun.length && it.ts - callRun[callRun.length - 1].ts > 30 * 60000) flushCalls();
+          callRun.push(it);
+        }
+      } else if (theirs) {
+        res.theirs++; m.theirs++;
+        if (run.length && it.ts - run[run.length - 1].ts > 60 * 60000) flush();
+        run.push(it);
+        const h = new Date(it.ts).getHours();
+        if (h >= 23 || h < 5) res.lateNight.push(it.id);
+      } else {
+        res.mine++; m.mine++;
+        flush();
+        if (isStopRequest(it.text)) { res.stopRequests.push(it.id); if (!firstStop) firstStop = it; }
+      }
+      if (theirs && firstStop && it.ts > firstStop.ts) res.afterStop.push(it.id);
+      if (theirs && served && it.ts >= served) res.orderContacts.push(it.id);
+      const cats = o.confirmed && o.confirmed.get(it.id);
+      if (cats && cats.length) m.flagged++;
+    }
+    flush(); flushCalls();
+    res.firstStop = firstStop ? { id: firstStop.id, ts: firstStop.ts } : null;
+    res.monthList = [...res.months.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => Object.assign({ month: k }, v));
+
+    // Escalation: compare flagged behaviour in the most recent three months with the three before.
+    const ml = res.monthList;
+    if (ml.length >= 4) {
+      const recent = ml.slice(-3).reduce((n, x) => n + x.flagged + x.theirs / 1000, 0);
+      const before = ml.slice(-6, -3).reduce((n, x) => n + x.flagged + x.theirs / 1000, 0);
+      res.trend = recent > before * 1.5 && recent >= 2 ? 'increasing' : recent < before / 1.5 ? 'decreasing' : 'steady';
+    }
+    return res;
+  }
+
+  const SUPPORT = [
+    { name: 'Police, ambulance, fire (emergency)', phone: '000' },
+    { name: 'DVConnect Womensline (24/7, Qld)', phone: '1800 811 811' },
+    { name: 'DVConnect Mensline (9am–midnight, Qld)', phone: '1800 600 636' },
+    { name: '1800RESPECT (24/7, national)', phone: '1800 737 732' },
+    { name: 'Policelink (non-urgent police)', phone: '131 444' },
+  ];
+
+  const DISCLAIMER = 'ThreadKeeper highlights possible indicators by matching words and patterns. It does not decide whether any conduct is domestic or family violence or breaks any law, and it can miss things or flag innocent messages. Every item has been reviewed by the person who prepared this document. The law summaries are plain-English summaries of Queensland and Commonwealth law, not the statutory text, and are not legal advice: check the current authorised legislation and get advice from a lawyer.';
+
+  window.TK = window.TK || {};
+  window.TK.legal = { LAWS, CATEGORIES, byId, scanText, isStopRequest, analyse, SUPPORT, DISCLAIMER, monthKey, DAY };
+})();

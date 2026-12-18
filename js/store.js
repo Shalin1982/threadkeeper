@@ -2,8 +2,8 @@
 (function () {
   'use strict';
   const DB_NAME = 'threadkeeper';
-  const VERSION = 1;
-  const STORES = ['conversations', 'messages', 'calls', 'blobs', 'annotations', 'sources', 'settings'];
+  const VERSION = 2;
+  const STORES = ['conversations', 'messages', 'calls', 'blobs', 'annotations', 'sources', 'settings', 'incidents'];
   let dbp = null;
 
   function open() {

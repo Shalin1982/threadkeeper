@@ -35,7 +35,19 @@ Importing the same phone again later adds only the new messages. Your stars, tag
 - **Timeline**: everything with one person across iMessage, SMS, WhatsApp and phone calls, in date order.
 - **Evidence**: starred messages and calls. Each gets an exhibit number (E1, E2, …) in date order. Add tags and notes to any item.
 - **Sources**: every import, with its date, counts and a SHA-256 fingerprint of each original database file.
-- **Case details**: case name, your name, who it is prepared for and a reference number. These print on every export.
+- **Case details**: case name, your name, who it is prepared for, the other party, children, any protection order and its conditions, and questions for your solicitor. These print on every export.
+
+## Case builder (domestic and family violence, family law)
+
+For someone preparing a protection order or family law matter in Queensland. Choose the other party in **Case details**, then open **Case builder**:
+
+- **Review possible behaviours**: the other party's messages are checked against wording linked to 12 kinds of behaviour (threats, threats of self-harm, the children, degrading language, monitoring, isolation, economic control, coercion, turning up or watching, property or pets, sexual or image-based abuse, threats to expose). Each suggestion is shown with the messages before and after it. Confirm it or mark it not relevant; confirmed messages become exhibits. Categories can also be ticked on any message by hand.
+- **Contact patterns**: messages and calls each month, late-night messages (11pm–5am), runs of 5 or more messages without a reply, 3 or more calls within 30 minutes, contact after you asked them to stop, and contact on or after the date a protection order was served.
+- **Incidents**: record each incident in your own words (what happened, effect on you or the children, who it was reported to, reference numbers, witnesses) and link the messages and calls that go with it, including incidents that happened in person.
+- **Solicitor brief (PDF)**: cover marked confidential, parties and orders, summary of concerns with the law each may be relevant to, chronology, contact patterns, evidence grouped by behaviour, incidents, every exhibit shown with the surrounding messages, how the records were obtained (SHA-256 fingerprints), your questions, and plain-English summaries of the law. A **chronology CSV** is also available.
+- **Safety**: helplines are shown at the top, and **Quick exit** (or Esc twice) leaves the page immediately.
+
+Law referred to: Domestic and Family Violence Protection Act 2012 (Qld) ss 8, 10, 11, 12 and 177; Criminal Code (Qld) s 334C (coercive control, from 26 May 2025) and chapter 33A (stalking); Family Law Act 1975 (Cth) ss 4AB (including economic or financial abuse, from 10 June 2025), 60CC and 121. The summaries in `js/legal.js` are plain English, not the statutory text, and should be checked against the authorised versions at legislation.qld.gov.au and legislation.gov.au. The detection is word matching that suggests items for the user to review; it does not decide whether conduct is violence or breaks a law, and it is not legal advice.
 
 ## Exporting
 
@@ -66,6 +78,7 @@ End-to-end test (needs Python 3, Node and Playwright with Chromium):
 python3 tests/make_fixtures.py /tmp/tk/fixtures   # builds a fake iPhone backup, a WhatsApp export and Android XML files
 node tests/e2e.js /tmp/tk                         # imports them, organises, exports PDF/CSV into /tmp/tk
 node tests/e2e-encrypted.js /tmp/tk               # imports the encrypted backup (password: test-password)
+node tests/e2e-case.js /tmp/tk                    # case builder: review, incident, solicitor brief PDF and chronology CSV
 ```
 
 `make_fixtures.py` needs the Python `cryptography` package. It builds the encrypted backup with that library, independently of the browser code, so the test checks ThreadKeeper's decryption against a separate implementation.

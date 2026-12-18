@@ -14,12 +14,14 @@
       <button class="tab active" data-view="conversations" role="tab">Conversations</button>
       <button class="tab" data-view="timeline" role="tab">Timeline</button>
       <button class="tab" data-view="evidence" role="tab">Evidence <span class="pill" id="starCount">0</span></button>
+      <button class="tab" data-view="case" role="tab">Case builder</button>
       <button class="tab" data-view="sources" role="tab">Sources</button>
     </nav>
     <div class="actions">
       <button class="btn" id="btnCase">Case details</button>
       <button class="btn" id="btnExport">Export</button>
       <button class="btn primary" id="btnImport">Import messages</button>
+      <button class="btn exit" id="btnExit" title="Leave this page immediately (or press Esc twice)">Quick exit</button>
     </div>
   </header>
 
@@ -28,6 +30,7 @@
     <h1>Download and organise your text messages</h1>
     <p class="lead">ThreadKeeper reads your iMessages, SMS, WhatsApp chats and call history, lets you search, star and tag what matters, and exports clean, dated PDF and spreadsheet records for lawyers, courts, tribunals, landlords or insurers.</p>
     <p class="privacy">🔒 Everything happens on this computer. Your messages are never uploaded anywhere.</p>
+    <p class="lead small">Building a domestic violence or family law case? After importing, open <b>Case builder</b>: it flags messages that may show threats, monitoring, financial control, contact after a request to stop and other behaviours recognised in Queensland and Commonwealth law, and creates a structured brief for your solicitor. In danger? Call <b>000</b>. DVConnect <b>1800 811 811</b> · 1800RESPECT <b>1800 737 732</b>.</p>
     <div class="cards">
       <div class="card">
         <h3>iPhone (iMessage, SMS, WhatsApp, calls)</h3>
@@ -129,6 +132,11 @@
     </div>
   </section>
 
+  <!-- Case builder -->
+  <section id="view-case" class="view hidden">
+    <div class="case-wrap" id="caseBody"></div>
+  </section>
+
   <!-- Sources -->
   <section id="view-sources" class="view hidden">
     <div class="sources-wrap">
@@ -179,14 +187,42 @@
 </dialog>
 
 <!-- Case details -->
-<dialog id="dlgCase" class="dlg">
+<dialog id="dlgCase" class="dlg wide">
   <h2>Case details</h2>
-  <p class="muted">Printed at the top of every export.</p>
+  <p class="muted">Used in the case builder and printed on exports. Everything stays on this device.</p>
   <form method="dialog" id="caseForm" class="form">
-    <label>Case or matter name <input name="caseTitle" placeholder="e.g. Smith v Jones – rental bond dispute"></label>
-    <label>Your name (shown instead of “Me”) <input name="myName" placeholder="Me"></label>
-    <label>Prepared for <input name="preparedFor" placeholder="e.g. QCAT / my solicitor"></label>
-    <label>Reference number <input name="reference" placeholder="optional"></label>
+    <label>Case or matter name <input name="caseTitle" placeholder="e.g. Parenting and protection order matter"></label>
+    <div class="grid2">
+      <label>Your name (shown instead of “Me”) <input name="myName" placeholder="Me"></label>
+      <label>Prepared for <input name="preparedFor" placeholder="e.g. my solicitor, Legal Aid Queensland"></label>
+    </div>
+    <fieldset><legend>The other party</legend>
+      <label>Their name <input name="otherName" placeholder="Their full name"></label>
+      <label>Their phone numbers and accounts (hold Ctrl or Cmd to pick more than one)
+        <select name="otherKeys" multiple size="5"></select></label>
+      <label>Your relationship
+        <select name="relationship"><option value="">Choose…</option><option>Former intimate partner</option><option>Current intimate partner</option><option>Former spouse or de facto partner</option><option>Spouse or de facto partner</option><option>Co-parent (parent of my child)</option><option>Family member</option><option>Informal carer</option><option>Other</option></select></label>
+    </fieldset>
+    <fieldset><legend>The matter</legend>
+      <label>Type of matter
+        <select name="matterType"><option value="">Choose…</option><option>Protection order application (Qld)</option><option>Protection order variation or breach</option><option>Family law – parenting</option><option>Family law – property</option><option>Family law – parenting and property</option><option>Police complaint</option><option>Other</option></select></label>
+      <label>Children (names and ages, optional) <input name="children" placeholder="e.g. Mia (7), Leo (4)"></label>
+      <div class="grid2"><label>Reference <input name="reference" placeholder="optional"></label><label>Court file number <input name="courtFile" placeholder="optional"></label></div>
+      <label>Other orders or proceedings <input name="otherOrders" placeholder="e.g. interim parenting orders made 3 March 2025"></label>
+    </fieldset>
+    <fieldset><legend>Protection order (domestic violence order)</legend>
+      <div class="grid2">
+        <label>Order <select name="orderType"><option>None</option><option>Temporary protection order</option><option>Protection order</option><option>Police protection notice</option><option>Application made, not yet decided</option></select></label>
+        <label>Order / application number <input name="orderNumber"></label>
+        <label>Date served on the other party <input type="date" name="orderServed"></label>
+        <label>Date it ends <input type="date" name="orderExpires"></label>
+      </div>
+      <label class="chk"><input type="checkbox" name="orderNoContact"> No contact (or no contact except as allowed)</label>
+      <label class="chk"><input type="checkbox" name="orderNoApproach"> Must not approach / stay a set distance away</label>
+      <label class="chk"><input type="checkbox" name="orderViaLawyer"> Contact only through lawyers</label>
+      <label class="chk"><input type="checkbox" name="orderChildren"> Contact allowed only to arrange time with the children</label>
+    </fieldset>
+    <label>Questions and goals for your solicitor <textarea name="solicitorNotes" rows="4" placeholder="What you want help with, questions you have, deadlines."></textarea></label>
     <div class="dlg-actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="save">Save</button></div>
   </form>
 </dialog>
@@ -240,6 +276,8 @@
 <script src="js/ioscrypto.js"></script>
 <script src="js/importers.js"></script>
 <script src="js/export.js"></script>
+<script src="js/legal.js"></script>
+<script src="js/case.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

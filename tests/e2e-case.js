@@ -1,0 +1,141 @@
+// Case builder test: import a case scenario, set the other party and a protection order, review
+// suggested behaviours, record an incident and produce the solicitor brief PDF and chronology CSV.
+// Usage: node tests/e2e-case.js <output dir>   (after python3 tests/make_fixtures.py <output dir>/fixtures)
+const { chromium, devices } = require('playwright');
+const path = require('path');
+const OUT = process.argv[2] || require('os').tmpdir() + '/threadkeeper-test';
+const F = OUT + '/fixtures';
+const APP = 'file://' + path.resolve(__dirname, '..', 'index.html');
+const flat = (s) => s.replace(/\n+/g, ' | ');
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, timezoneId: 'Australia/Brisbane', locale: 'en-AU' });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
+  page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
+  page.on('dialog', (d) => d.accept());
+  await page.goto(APP);
+
+  await page.click('#btnImport');
+  await page.setInputFiles('#inFiles', [F + '/case-sms.xml', F + '/case-calls.xml']);
+  await page.waitForFunction(() => document.querySelectorAll('#importLog .ok').length >= 2, null, { timeout: 30000 });
+  await page.waitForFunction(() => document.getElementById('busy').classList.contains('hidden'));
+  console.log('LOG', flat(await page.$eval('#importLog', (e) => e.innerText)));
+  await page.click('#dlgImport [data-close]');
+
+  await page.click('.tab[data-view=case]');
+  console.log('BEFORE SETUP', flat(await page.$eval('#caseBody .csec:nth-child(2)', (e) => e.innerText)));
+
+  // Case details
+  await page.click('#caseEdit');
+  const opts = await page.$$eval('#caseForm [name=otherKeys] option', (o) => o.map((x) => [x.value, x.text]));
+  console.log('PARTY OPTIONS', JSON.stringify(opts));
+  await page.selectOption('#caseForm [name=otherKeys]', opts.filter(([, t]) => /Jordan/.test(t)).map(([v]) => v));
+  await page.fill('#caseForm [name=caseTitle]', 'Protection order and parenting matter');
+  await page.fill('#caseForm [name=myName]', 'Alex');
+  await page.fill('#caseForm [name=otherName]', 'Jordan Ex');
+  await page.selectOption('#caseForm [name=relationship]', 'Former intimate partner');
+  await page.selectOption('#caseForm [name=matterType]', 'Protection order variation or breach');
+  await page.fill('#caseForm [name=children]', 'Mia (7), Leo (4)');
+  await page.selectOption('#caseForm [name=orderType]', 'Temporary protection order');
+  await page.fill('#caseForm [name=orderServed]', '2025-02-05');
+  await page.check('#caseForm [name=orderNoContact]');
+  await page.fill('#caseForm [name=solicitorNotes]', 'Can the 8 February messages be used as a breach? I want the order extended to the children.');
+  await page.click('#caseForm button[value=save]');
+  await page.waitForTimeout(400);
+  console.log('SETUP', flat(await page.$eval('#caseBody .csec:nth-child(2)', (e) => e.innerText)));
+  console.log('CARDS', flat(await page.$eval('#caseBody .catcards', (e) => e.innerText)));
+  console.log('PATTERNS', flat(await page.$eval('#caseBody .csec:nth-child(4)', (e) => e.innerText)));
+  await page.screenshot({ path: OUT + '/case-overview.png', fullPage: true });
+
+  // Review threats: confirm the first suggestion
+  await page.click('[data-opencat=threats]');
+  console.log('THREATS REVIEW', flat(await page.$eval('.review', (e) => e.innerText)).slice(0, 900));
+  await page.screenshot({ path: OUT + '/case-review.png', fullPage: false });
+  await page.click('.rrow:has(.rtext:has-text("smash your car")) [data-confirm]');
+  await page.waitForTimeout(300);
+  // Monitoring: confirm all
+  await page.click('[data-opencat=monitoring]');
+  const bulk = await page.$('[data-bulk]');
+  if (bulk) await bulk.click(); else await page.click('.rrow [data-confirm]');
+  await page.waitForTimeout(300);
+  // Children: confirm; degrading: mark not relevant (to test dismissal)
+  await page.click('[data-opencat=children]');
+  await page.click('.rrow [data-confirm]');
+  await page.waitForTimeout(300);
+  await page.click('[data-opencat=degrading]');
+  await page.click('.rrow [data-dismiss]');
+  await page.waitForTimeout(300);
+  console.log('CARDS AFTER', flat(await page.$eval('#caseBody .catcards', (e) => e.innerText)));
+  console.log('STARS', await page.textContent('#starCount'));
+
+  // Add an incident from a message
+  await page.click('[data-opencat=stalking]');
+  await page.click('.rrow:has(.rtext:has-text("outside your house")) [data-incfrom]');
+  await page.waitForSelector('#dlgIncident[open]');
+  console.log('INC PREFILL', await page.$eval('#incForm [name=date]', (e) => e.value), await page.$eval('#incForm [name=time]', (e) => e.value));
+  await page.fill('#incForm [name=title]', 'Came to the house at night despite the order');
+  await page.fill('#incForm [name=description]', 'Jordan called three times, sent messages from outside and banged on the door until about midnight.');
+  await page.fill('#incForm [name=impact]', 'I was frightened and kept the children in the back bedroom.');
+  await page.check('#incForm [name=childrenPresent]');
+  await page.fill('#incForm [name=reported]', 'Police (Policelink)');
+  await page.fill('#incForm [name=reference]', 'QP2500000000');
+  await page.click('#incForm button[value=save]');
+  await page.waitForTimeout(400);
+  console.log('INCIDENTS', flat(await page.$eval('#caseBody .inclist', (e) => e.innerText)));
+
+  // Detail panel extras on a message
+  await page.click('.tab[data-view=conversations]');
+  await page.click('.conv:has-text("Jordan")');
+  await page.click('#messages .msg:has-text("Open the door") .bubble');
+  await page.waitForTimeout(300);
+  console.log('DETAIL', flat(await page.$eval('#detail', (e) => e.innerText)).slice(0, 600));
+  await page.check('#detail [data-setcat=stalking]');
+  await page.waitForTimeout(300);
+  await page.click('.tab[data-view=case]');
+
+  // Brief PDF
+  await page.evaluate(() => { window.print = () => { window.__printed = true; }; });
+  await page.click('#briefPdf');
+  await page.waitForFunction(() => window.__printed, null, { timeout: 15000 });
+  const briefText = await page.$eval('#print-root', (e) => e.innerText);
+  console.log('BRIEF', flat(briefText).slice(0, 6000));
+  await page.emulateMedia({ media: 'print' });
+  await page.pdf({ path: OUT + '/solicitor-brief.pdf', format: 'A4', displayHeaderFooter: false });
+  await page.emulateMedia({ media: 'screen' });
+  await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+
+  // Chronology CSV
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#chronoCsv')]);
+  await dl.saveAs(OUT + '/chronology.csv');
+  console.log('CSV', require('fs').readFileSync(OUT + '/chronology.csv', 'utf8').split('\n').slice(0, 4).join('\n'));
+
+  // Persistence
+  await page.reload();
+  await page.waitForTimeout(800);
+  await page.click('.tab[data-view=case]');
+  console.log('AFTER RELOAD', flat(await page.$eval('#caseBody .inclist', (e) => e.innerText)), '| stars', await page.textContent('#starCount'));
+
+  // Phone layout
+  const phone = await browser.newContext({ ...devices['iPhone 13'], timezoneId: 'Australia/Brisbane' });
+  const pp = await phone.newPage();
+  pp.on('pageerror', (e) => errs.push('phone pageerror: ' + e.message));
+  await pp.goto(APP);
+  await pp.click('#btnImport');
+  await pp.setInputFiles('#inFiles', [F + '/case-sms.xml', F + '/case-calls.xml']);
+  await pp.waitForFunction(() => document.querySelectorAll('#importLog .ok').length >= 2, null, { timeout: 30000 });
+  await pp.click('#dlgImport [data-close]');
+  await pp.click('.tab[data-view=case]');
+  await pp.click('[data-opencat=threats]');
+  await pp.screenshot({ path: OUT + '/case-phone.png', fullPage: false });
+  const overflow = await pp.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  console.log('PHONE horizontal overflow px', overflow);
+  // Quick exit
+  await page.click('#btnExit');
+  await page.waitForTimeout(500);
+  console.log('EXIT URL', page.url().slice(0, 60));
+
+  console.log('ERRORS', errs);
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });

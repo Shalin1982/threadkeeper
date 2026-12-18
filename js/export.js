@@ -8,7 +8,6 @@
    *        caseInfo, sources, title, scopeText }
    */
   async function printPdf(items, opts, ctx) {
-    const root = document.getElementById('print-root');
     const c = ctx.caseInfo || {};
     const first = items.length ? items[0].ts : null;
     const last = items.length ? items[items.length - 1].ts : null;
@@ -100,12 +99,17 @@
       }
     }
     parts.push(`<div class="p-end">— End of records: ${items.length.toLocaleString()} items —</div>`);
-    root.innerHTML = parts.join('');
+    await printHtml(parts.join(''), (c.caseTitle ? c.caseTitle + ' – ' : '') + ctx.title);
+  }
 
+  /** Put a document into the print area and open the browser's print window (Save as PDF). */
+  async function printHtml(html, docTitle) {
+    const root = document.getElementById('print-root');
+    root.innerHTML = html;
     // Wait for pictures before opening the print window, so none are blank in the PDF.
     await Promise.all(Array.from(root.querySelectorAll('img')).map((img) => (img.complete ? null : new Promise((r) => { img.onload = img.onerror = r; }))));
     const prevTitle = document.title;
-    document.title = (c.caseTitle ? c.caseTitle + ' – ' : '') + ctx.title;
+    document.title = docTitle;
     document.body.classList.add('printing');
     const cleanup = () => { document.body.classList.remove('printing'); document.title = prevTitle; root.innerHTML = ''; window.removeEventListener('afterprint', cleanup); };
     window.addEventListener('afterprint', cleanup);
@@ -137,5 +141,5 @@
   }
 
   window.TK = window.TK || {};
-  window.TK.exporter = { printPdf, csv };
+  window.TK.exporter = { printPdf, csv, printHtml };
 })();

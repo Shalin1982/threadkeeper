@@ -50,10 +50,12 @@
   /* ------------------------------------------------------------ data loading */
 
   async function loadAll() {
-    const [convs, msgs, calls, ann, sources, names, overrides, caseInfo] = await Promise.all([
+    const [convs, msgs, calls, ann, sources, names, overrides, caseInfo, incidents] = await Promise.all([
       store.getAll('conversations'), store.getAll('messages'), store.getAll('calls'), store.getAll('annotations'),
       store.getAll('sources'), store.get('settings', 'names'), store.get('settings', 'overrides'), store.get('settings', 'case'),
+      store.getAll('incidents'),
     ]);
+    S.incidents = new Map(incidents.map((i) => [i.id, i]));
     S.convs = new Map(convs.map((c) => [c.id, c]));
     S.msgs = msgs;
     S.calls = calls.map((c) => Object.assign(c, { _call: true }));
@@ -185,6 +187,7 @@
     if (!a) return '';
     let h = '';
     if (a.tags && a.tags.length) h += `<div class="tagchips">${a.tags.map((t) => `<span class="tagchip">${esc(t)}</span>`).join('')}</div>`;
+    if (a.cats && a.cats.length && window.TK.caseUI) h += `<div class="tagchips">${a.cats.map((c) => `<span class="tagchip cat">${esc(window.TK.caseUI.catLabel(c))}</span>`).join('')}</div>`;
     if (a.note) h += `<div class="notemark">${esc(a.note)}</div>`;
     return h;
   }
@@ -453,12 +456,13 @@
       <label>Tags (comma separated)<input id="dTags" list="tagList" value="${esc((a.tags || []).join(', '))}" placeholder="e.g. threat, payment, repairs"></label>
       <datalist id="tagList">${allTags().map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
       <label style="display:block;margin-top:10px">Note<textarea id="dNote" placeholder="Why this matters, context, what happened next…">${esc(a.note || '')}</textarea></label>
-      ${!it._call && it.convId !== S.convId ? `<p><button class="btn small" id="dOpenConv">Open in conversation</button></p>` : ''}`;
+      ${!it._call && it.convId !== S.convId ? `<p><button class="btn small" id="dOpenConv">Open in conversation</button></p>` : ''}
+      ${window.TK.caseUI ? window.TK.caseUI.detailHtml(it) : ''}`;
   }
 
   async function saveAnn(id, patch) {
     const a = Object.assign({ id, star: false, tags: [], note: '' }, annOf(id), patch);
-    if (!a.star && !a.tags.length && !a.note) { S.ann.delete(id); await store.del('annotations', id); }
+    if (!a.star && !a.tags.length && !a.note && !(a.cats || []).length && !(a.dismissed || []).length) { S.ann.delete(id); await store.del('annotations', id); }
     else { S.ann.set(id, a); await store.put('annotations', a); }
     renumber();
   }
@@ -508,7 +512,7 @@
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.view === v));
     const empty = !S.msgs.length && !S.calls.length;
     $('welcome').classList.toggle('hidden', !(empty && v !== 'sources'));
-    for (const name of ['conversations', 'timeline', 'evidence', 'sources']) {
+    for (const name of ['conversations', 'timeline', 'evidence', 'case', 'sources']) {
       $(`view-${name}`).classList.toggle('hidden', name !== v || (empty && v !== 'sources'));
     }
     if (empty && v !== 'sources') return;
@@ -516,7 +520,8 @@
     if (v === 'timeline') { renderPeopleSelect(); renderTimeline(); }
     if (v === 'evidence') renderEvidence();
     if (v === 'sources') renderSources();
-    if (v !== 'sources') renderDetail();
+    if (v === 'case' && window.TK.caseUI) window.TK.caseUI.render();
+    if (v !== 'sources' && v !== 'case') renderDetail();
   }
 
   function refresh() {
@@ -735,13 +740,7 @@
         renumber(); busy(null); renderThread(true);
         return;
       }
-      if (e.target.id === 'dOpenConv') {
-        const it = getItem(S.selected);
-        setView('conversations'); openConv(it.convId); S.selected = it.id; S.threadLimit = Infinity; renderThread(); renderDetail();
-        const el = document.querySelector(`#messages [data-id="${CSS.escape(it.id)}"]`);
-        if (el) el.scrollIntoView({ block: 'center' });
-        return;
-      }
+      if (e.target.id === 'dOpenConv') { openItem(S.selected); return; }
       const rs = e.target.closest('[data-remove-source]');
       if (rs) return removeSource(rs.dataset.removeSource);
       const item = e.target.closest('.messages [data-id]');
@@ -764,18 +763,32 @@
     }, 500);
     document.addEventListener('input', (e) => { if (e.target.id === 'dTags' || e.target.id === 'dNote') saveDetail(); });
 
-    $('btnCase').onclick = () => {
-      const f = $('caseForm');
-      for (const k of ['caseTitle', 'myName', 'preparedFor', 'reference']) f[k].value = S.caseInfo[k] || '';
-      $('dlgCase').returnValue = '';
-      $('dlgCase').showModal();
-    };
+    $('btnCase').onclick = openCaseDialog;
     $('dlgCase').addEventListener('close', async () => {
       if ($('dlgCase').returnValue !== 'save') return;
       const f = $('caseForm');
-      S.caseInfo = { caseTitle: f.caseTitle.value.trim(), myName: f.myName.value.trim(), preparedFor: f.preparedFor.value.trim(), reference: f.reference.value.trim() };
+      const info = {};
+      for (const el of f.elements) {
+        if (!el.name) continue;
+        if (el.type === 'checkbox') info[el.name] = el.checked;
+        else if (el.type === 'select-multiple') info[el.name] = [...el.selectedOptions].map((o) => o.value);
+        else info[el.name] = el.value.trim();
+      }
+      S.caseInfo = info;
       await store.put('settings', S.caseInfo, 'case');
+      if (window.TK.caseUI) window.TK.caseUI.invalidate();
       refresh();
+    });
+
+    // Quick exit: leave to a neutral page immediately (button, or Esc pressed twice).
+    const quickExit = () => { try { document.body.innerHTML = ''; } catch (e) { /* ignore */ } window.location.replace('https://www.google.com/search?q=weather+today'); };
+    $('btnExit').onclick = quickExit;
+    let lastEsc = 0;
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const now = Date.now();
+      if (now - lastEsc < 800) quickExit();
+      lastEsc = now;
     });
 
     $('btnExport').onclick = openExport;
@@ -836,6 +849,34 @@
     refresh();
   }
 
+  function openItem(id) {
+    const it = getItem(id);
+    if (!it || it._call) { setView('timeline'); return; }
+    setView('conversations'); openConv(it.convId); S.selected = it.id; S.threadLimit = Infinity; renderThread(); renderDetail();
+    const el = document.querySelector(`#messages [data-id="${CSS.escape(it.id)}"]`);
+    if (el) el.scrollIntoView({ block: 'center' });
+  }
+
+  function openCaseDialog() {
+    const f = $('caseForm');
+    const sel = f.otherKeys;
+    const chosen = new Set(S.caseInfo.otherKeys || []);
+    sel.innerHTML = people().map((p) => `<option value="${esc(p.key)}"${chosen.has(p.key) ? ' selected' : ''}>${esc(nameOf(p.key, p.raw))}${nameOf(p.key, p.raw) !== prettyHandle(p.raw) ? ` (${esc(prettyHandle(p.raw))})` : ''} – ${p.n.toLocaleString()}</option>`).join('');
+    for (const el of f.elements) {
+      if (!el.name || el.name === 'otherKeys') continue;
+      if (el.type === 'checkbox') el.checked = !!S.caseInfo[el.name];
+      else el.value = S.caseInfo[el.name] || (el.tagName === 'SELECT' ? el.options[0].value : '');
+    }
+    $('dlgCase').returnValue = '';
+    $('dlgCase').showModal();
+  }
+
   window.TK.app = { S, start };
+  if (window.TK.caseUI) {
+    window.TK.caseUI.init({
+      S, getItem, nameOf, label, convTitle, annOf, saveAnn, attUrl, busy, toast, me, hydrate, openItem, choose, openCaseDialog,
+      refreshItem: (id) => { if (S.view !== 'case') updateItemDom(id); }, renderDetail: () => { if (S.view !== 'case') renderDetail(); },
+    });
+  }
   start();
 })();

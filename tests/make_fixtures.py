@@ -153,3 +153,31 @@ open(os.path.join(OUT,'sms-20240701.xml'),'w').write(f'''<?xml version='1.0' enc
 open(os.path.join(OUT,'calls-20240701.xml'),'w').write(f'''<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
 <calls count="1"><call number="+61433222111" duration="95" date="{(T0+86400*10+1200)*1000}" type="2" contact_name="Bond Office" /></calls>''')
 print('ok')
+
+# ---- Case scenario (Android export): messages from a former partner, for the case builder test.
+# Times are Brisbane time (UTC+10, no daylight saving).
+import datetime as _dt, html as _html
+def bne(y,mo,d,h,mi): return int((_dt.datetime(y,mo,d,h,mi,tzinfo=_dt.timezone(_dt.timedelta(hours=10)))).timestamp()*1000)
+J='+61 411 000 999'
+case=[  # (time, type 1=received 2=sent, body)
+ (bne(2025,1,10,9,0),1,'Picking the kids up at 3 as agreed'),
+ (bne(2025,1,10,9,5),2,'Ok see you then'),
+ (bne(2025,1,18,20,15),1,"You're a useless pathetic excuse for a mother"),
+ (bne(2025,1,25,13,0),1,"Why is your location off? Turn it back on now"),
+ (bne(2025,2,2,18,30),1,"You don't need money. I'll decide what you spend. I've cancelled your card."),
+ (bne(2025,2,2,18,45),2,'Please stop contacting me. Only contact me through my lawyer.'),
+ (bne(2025,2,8,23,10),1,"I'm outside your house"),
+ (bne(2025,2,8,23,14),1,'Answer your phone. Answer me NOW'),
+ (bne(2025,2,8,23,20),1,'I know where you were today. I saw your car at the shops at 2pm.'),
+ (bne(2025,2,8,23,30),1,'Open the door'),
+ (bne(2025,2,8,23,41),1,"If you take the kids to your mum's I will make you regret it. You'll never see them again."),
+ (bne(2025,2,8,23,55),1,"I'll smash your car"),
+ (bne(2025,3,5,1,20),1,"You're not allowed to see your sister anymore"),
+ (bne(2025,3,6,8,0),1,'Give me your phone passcode or I will tell everyone what you really are'),
+ (bne(2025,3,9,9,0),2,'The kids are fine. Please use the lawyer.'),
+]
+open(os.path.join(OUT,'case-sms.xml'),'w').write('<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n<smses count="%d">\n'%len(case)+''.join(
+ f'<sms protocol="0" address="{J}" date="{t}" type="{ty}" body="{_html.escape(b, quote=True)}" contact_name="Jordan Ex" />\n' for t,ty,b in case)+'</smses>')
+calls=[(bne(2025,2,8,23,0),0,3),(bne(2025,2,8,23,5),0,3),(bne(2025,2,8,23,12),0,3),(bne(2025,1,10,8,50),62,1)]
+open(os.path.join(OUT,'case-calls.xml'),'w').write('<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n<calls count="%d">'%len(calls)+''.join(
+ f'<call number="+61411000999" duration="{d}" date="{t}" type="{ty}" contact_name="Jordan Ex" />' for t,d,ty in calls)+'</calls>')
