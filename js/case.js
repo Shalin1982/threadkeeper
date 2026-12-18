@@ -32,12 +32,19 @@
     return null;
   }
 
+  function hasOrder(c) { return !!c.orderType && c.orderType !== 'None'; }
+  /** Who the order binds: 'them', 'me', 'both', or '' when the user has not said who it protects. */
+  function orderRespondent(c) {
+    if (!hasOrder(c)) return '';
+    return { me: 'them', them: 'me', both: 'both' }[c.orderProtects] || '';
+  }
+
   /** Options for the contact pattern analysis, built in one place so the screen and the brief always agree. */
   function analysisOpts() {
     const c = ci();
     const stop = stopInfo();
     return {
-      order: { served: c.orderType && c.orderType !== 'None' ? c.orderServed : null },
+      order: { served: hasOrder(c) ? c.orderServed : null, respondent: orderRespondent(c) },
       confirmed: new Map([...A.S.ann].filter(([, a]) => (a.cats || []).length).map(([id, a]) => [id, a.cats])),
       stopTs: stop ? stop.ts : null,
     };
@@ -292,9 +299,10 @@
   function catLabel(id) { return byId[id] ? byId[id].label : id === 'physical' ? 'Physical violence' : id === 'other' ? 'Other' : id; }
 
   function describeOrder(c) {
-    if (!c.orderType || c.orderType === 'None') return 'None recorded';
+    if (!hasOrder(c)) return 'None recorded';
+    const who = { me: ` protecting me (${otherName()} is the respondent)`, them: ` protecting ${otherName()} (I am the respondent)`, both: ' (cross orders: each of us is a respondent)' }[c.orderProtects] || ' (who it protects has not been recorded)';
     const cond = [c.orderNoContact && 'no contact', c.orderNoApproach && 'no approach', c.orderViaLawyer && 'contact only through lawyers', c.orderChildren && 'contact only to arrange children'].filter(Boolean).join(', ');
-    return `${c.orderType}${c.orderServed ? `, served ${fmt.shortDate(new Date(c.orderServed + 'T00:00:00').getTime())}` : ''}${c.orderExpires ? `, ends ${fmt.shortDate(new Date(c.orderExpires + 'T00:00:00').getTime())}` : ''}${cond ? ` (${cond})` : ''}`;
+    return `${c.orderType}${who}${c.orderServed ? `, served ${fmt.shortDate(new Date(c.orderServed + 'T00:00:00').getTime())}` : ''}${c.orderExpires ? `, ends ${fmt.shortDate(new Date(c.orderExpires + 'T00:00:00').getTime())}` : ''}${cond ? ` (${cond})` : ''}`;
   }
 
   function highlight(text, match) {
@@ -359,13 +367,20 @@
       [an.callBursts.length.toLocaleString(), 'call bursts', '3 or more calls within 30 minutes'],
     ];
     if (an.stop) tiles.push([an.afterStop.length.toLocaleString(), 'contacts after you asked them to stop', `you asked on ${fmt.shortDate(an.stop.ts)}`]);
-    if (c.orderServed && c.orderType && c.orderType !== 'None') tiles.push([an.orderContacts.length.toLocaleString(), 'contacts since the order was served', describeOrder(c)]);
+    const resp = orderRespondent(c);
+    const bindsThem = resp === 'them' || resp === 'both';
+    const bindsMe = resp === 'me' || resp === 'both';
+    if (c.orderServed && bindsThem) tiles.push([an.orderContacts.length.toLocaleString(), `contacts from ${name} since the order was served`, describeOrder(c)]);
     const max = Math.max(1, ...an.monthList.map((m) => Math.max(m.theirs, m.mine)));
     const monthName = (k) => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
     return `<div class="tiles">${tiles.map(([n, l, s]) => `<div class="tile"><b>${n}</b><span>${l}</span>${s ? `<small>${esc(s)}</small>` : ''}</div>`).join('')}</div>
       ${an.trend ? `<p>Over the last three months, confirmed concerning behaviour is <b>${an.trend}</b> compared with the three months before.</p>` : ''}
       ${stopHtml(an)}
-      ${c.orderServed && c.orderType && c.orderType !== 'None' && an.orderContacts.length ? `<p class="warnc">${an.orderContacts.length} messages or calls from ${name} are dated on or after the day the order was served. Whether any of them breach the order depends on its exact conditions (for example, contact may be allowed to arrange children). Ask your solicitor or police to check them against the order (DFVP Act s 177).</p>` : ''}
+      ${hasOrder(c) && !resp ? '<p class="warnc">You have recorded a protection order but not who it protects. Choose that in <b>Case details</b>. Until then no contact is counted against the order.</p>' : ''}
+      ${c.orderServed && bindsThem && an.orderContacts.length ? `<p class="warnc">${an.orderContacts.length} messages or calls from ${name} are dated on or after the day the order was served. Whether any of them breach the order depends on its exact conditions (for example, contact may be allowed to arrange children). Ask your solicitor or police to check them against the order (DFVP Act s 177).</p>` : ''}
+      ${bindsMe ? `<div class="ownside"><b>You are a respondent to this order.</b> ${resp === 'me' ? `Messages from ${name} are not counted against it, because the order does not bind them.` : ''}
+        ${c.orderServed ? `Since it was served you have sent or made <b>${an.myOrderContacts.length.toLocaleString()}</b> messages or calls to ${name}.` : 'Add the date it was served in Case details to see your own contact since then.'}
+        Contact by a respondent that breaches an order is an offence (DFVP Act s 177), so check your own contact against the conditions with your solicitor. This note is only shown on screen. It is not printed in the brief.</div>` : ''}
       <h3>Messages each month</h3>
       <div class="bars">${an.monthList.map((m) => `<div class="bar"><span class="bl">${esc(monthName(m.month))}</span>
         <span class="bt"><i class="them" style="width:${(m.theirs / max) * 100}%"></i></span><span class="bn">${m.theirs}</span>
@@ -514,6 +529,7 @@
         <li>${an.theirs.toLocaleString()} messages from ${esc(name)} and ${an.mine.toLocaleString()} from me${an.first ? ` between ${esc(fmt.shortDate(an.first))} and ${esc(fmt.shortDate(an.last))}` : ''}.</li>
         ${an.stop ? `<li>I asked ${esc(name)} to stop contacting me on ${esc(fmt.dateTime(an.stop.ts))}${stopRef}. After that there were ${an.afterStop.length} messages or calls from them.</li>` : ''}
         ${an.orderContacts.length ? `<li>${an.orderContacts.length} messages or calls from ${esc(name)} are dated on or after the protection order was served (${esc(describeOrder(c))}). Whether these breach the order depends on its conditions.</li>` : ''}
+        ${orderRespondent(c) === 'me' ? `<li>The protection order names me as the respondent, so contact from ${esc(name)} is not counted against it.</li>` : ''}
         ${an.lateNight.length ? `<li>${an.lateNight.length} messages from ${esc(name)} were sent between 11pm and 5am.</li>` : ''}
         ${an.bursts.length ? `<li>${an.bursts.length} times ${esc(name)} sent 5 or more messages in a row without a reply from me (largest: ${Math.max(...an.bursts.map((b) => b.count))} messages).</li>` : ''}
         ${an.callBursts.length ? `<li>${an.callBursts.length} times ${esc(name)} called 3 or more times within 30 minutes.</li>` : ''}

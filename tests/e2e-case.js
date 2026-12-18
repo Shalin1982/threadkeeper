@@ -41,6 +41,7 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   await page.selectOption('#caseForm [name=matterType]', 'Protection order variation or breach');
   await page.fill('#caseForm [name=children]', 'Mia (7), Leo (4)');
   await page.selectOption('#caseForm [name=orderType]', 'Temporary protection order');
+  await page.selectOption('#caseForm [name=orderProtects]', 'me');
   await page.fill('#caseForm [name=orderServed]', '2025-02-05');
   await page.check('#caseForm [name=orderNoContact]');
   await page.fill('#caseForm [name=solicitorNotes]', 'Can the 8 February messages be used as a breach? I want the order extended to the children.');
@@ -58,7 +59,24 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   const pat1 = flat(await page.$eval('#caseBody .csec:nth-child(4)', (e) => e.innerText));
   console.log('STOP CONFIRMED', pat1.slice(0, 600));
   check(/11 \| contacts after you asked them to stop/.test(pat1), '11 contacts counted after the confirmed stop date');
+  check(/11 \| contacts from Jordan Ex since the order was served/.test(pat1), 'their contact since service is counted when they are the respondent');
   await page.screenshot({ path: OUT + '/case-overview.png', fullPage: true });
+
+  // The order only counts against the person it binds. When the user is the respondent, the other party's messages are not breaches.
+  const setProtects = async (v) => {
+    await page.click('#caseEdit');
+    await page.selectOption('#caseForm [name=orderProtects]', v);
+    await page.click('#caseForm button[value=save]');
+    await page.waitForTimeout(400);
+    return flat(await page.$eval('#caseBody', (e) => e.innerText));
+  };
+  const asResp = await setProtects('them');
+  check(!/since the order was served \| Temporary/.test(asResp) && !/are dated on or after the day the order was served/.test(asResp), 'nothing is counted against the other party when the user is the respondent');
+  check(/You are a respondent to this order/.test(asResp) && /you have sent or made 1 messages or calls/.test(asResp), 'the user sees their own contact since service (1 message), on screen only');
+  check(/protecting Jordan Ex \(I am the respondent\)/.test(asResp), 'the order description says who it protects');
+  const unset = await setProtects('');
+  check(/not who it protects/.test(unset) && !/since the order was served \| Temporary/.test(unset), 'nothing is counted until the user says who the order protects');
+  await setProtects('me');
 
   // Review threats: confirm the first suggestion
   await page.click('[data-opencat=threats]');

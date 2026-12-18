@@ -248,13 +248,15 @@
   /**
    * items: messages and calls involving the other party, sorted by time.
    * isTheirs(item) → true when the other party sent / made it.
-   * opts: { order: {served}, confirmed: Map id→cats[], stopTs: ms the user confirmed they asked for contact to stop }
+   * opts: { order: {served, respondent}, confirmed: Map id→cats[], stopTs: ms the user confirmed they asked for contact to stop }
+   *   order.respondent says who the order binds: 'them' (it protects the user), 'me' (the user is the respondent) or 'both'.
+   *   Contact is only ever counted against the person the order binds. With no respondent recorded, nothing is counted.
    */
   function analyse(items, isTheirs, opts) {
     const o = opts || {};
     const res = {
       total: items.length, theirs: 0, mine: 0, theirCalls: 0, missedFromThem: 0,
-      months: new Map(), lateNight: [], bursts: [], callBursts: [], stopRequests: [], afterStop: [], orderContacts: [],
+      months: new Map(), lateNight: [], bursts: [], callBursts: [], stopRequests: [], afterStop: [], orderContacts: [], myOrderContacts: [],
       first: items.length ? items[0].ts : null, last: items.length ? items[items.length - 1].ts : null,
     };
     let run = [];
@@ -263,6 +265,9 @@
     const flushCalls = () => { if (callRun.length >= 3) res.callBursts.push({ start: callRun[0].ts, end: callRun[callRun.length - 1].ts, count: callRun.length, ids: callRun.map((x) => x.id) }); callRun = []; };
     const stopTs = typeof o.stopTs === 'number' && o.stopTs > 0 ? o.stopTs : null;
     const served = o.order && o.order.served ? new Date(o.order.served + 'T00:00:00').getTime() : null;
+    const respondent = (o.order && o.order.respondent) || '';
+    const bindsThem = respondent === 'them' || respondent === 'both';
+    const bindsMe = respondent === 'me' || respondent === 'both';
 
     for (const it of items) {
       const theirs = isTheirs(it);
@@ -288,7 +293,10 @@
         if (!it._call && isStopRequest(it.text)) res.stopRequests.push(it.id); // candidates for the user to confirm
       }
       if (theirs && stopTs && it.ts > stopTs) res.afterStop.push(it.id);
-      if (theirs && served && it.ts >= served) res.orderContacts.push(it.id);
+      if (served && it.ts >= served) {
+        if (theirs && bindsThem) res.orderContacts.push(it.id);
+        if (!theirs && bindsMe && !(it.flags && it.flags.system)) res.myOrderContacts.push(it.id);
+      }
       const cats = o.confirmed && o.confirmed.get(it.id);
       if (cats && cats.length) m.flagged++;
     }

@@ -57,6 +57,24 @@ const cats = (text) => L.scanText(text).map((h) => h.cat);
   ok(!L.isStopRequest('See you at 5'), 'ordinary message is not a stop candidate');
 })();
 
+/* ------------------------------------------------------------ fix 2: an order only counts against the person it binds */
+
+(function orderDirection() {
+  const items = [
+    msg(at(2025, 2, 1, 10, 0), 'them', 'Before the order'),
+    msg(at(2025, 2, 6, 10, 0), 'them', 'After the order, from them'),
+    call(at(2025, 2, 6, 11, 0), 'them', 0),
+    msg(at(2025, 2, 7, 9, 0), 'me', 'After the order, from me'),
+    call(at(2025, 2, 7, 9, 30), 'me', 40),
+  ];
+  const run = (respondent) => L.analyse(items, isTheirs, { order: { served: '2025-02-05', respondent } });
+  eq([run('them').orderContacts.length, run('them').myOrderContacts.length], [2, 0], 'they are the respondent: only their contact since service is counted');
+  eq([run('me').orderContacts.length, run('me').myOrderContacts.length], [0, 2], 'I am the respondent: their messages are never counted as contact against the order');
+  eq([run('both').orderContacts.length, run('both').myOrderContacts.length], [2, 2], 'cross orders: each side is counted separately');
+  eq([run('').orderContacts.length, run('').myOrderContacts.length], [0, 0], 'no respondent recorded: nothing is counted');
+  eq(L.analyse(items, isTheirs, { order: { served: null, respondent: 'them' } }).orderContacts.length, 0, 'no service date: nothing is counted');
+})();
+
 /* ------------------------------------------------------------ result */
 
 console.log(`${passed} passed, ${failures.length} failed`);

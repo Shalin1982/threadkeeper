@@ -213,10 +213,13 @@
     <fieldset><legend>Protection order (domestic violence order)</legend>
       <div class="grid2">
         <label>Order <select name="orderType"><option>None</option><option>Temporary protection order</option><option>Protection order</option><option>Police protection notice</option><option>Application made, not yet decided</option></select></label>
+        <label>Who does the order protect?
+          <select name="orderProtects"><option value="">Choose…</option><option value="me">Me (the other party is the respondent)</option><option value="them">The other party (I am the respondent)</option><option value="both">Both of us (cross orders)</option></select></label>
         <label>Order / application number <input name="orderNumber"></label>
-        <label>Date served on the other party <input type="date" name="orderServed"></label>
+        <label>Date served on the respondent <input type="date" name="orderServed"></label>
         <label>Date it ends <input type="date" name="orderExpires"></label>
       </div>
+      <p class="muted small">Contact is only counted against an order for the person the order binds (the respondent). Tick the conditions the order sets.</p>
       <label class="chk"><input type="checkbox" name="orderNoContact"> No contact (or no contact except as allowed)</label>
       <label class="chk"><input type="checkbox" name="orderNoApproach"> Must not approach / stay a set distance away</label>
       <label class="chk"><input type="checkbox" name="orderViaLawyer"> Contact only through lawyers</label>
