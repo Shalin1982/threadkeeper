@@ -16,7 +16,7 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   const errs = [];
   page.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });
-  page.on('dialog', (d) => d.accept());
+  page.on('dialog', (d) => { errs.push('browser pop-up opened: ' + d.message()); d.dismiss(); }); // the app must use its own dialogs
   await page.goto(APP);
 
   await page.click('#btnImport');
@@ -108,6 +108,12 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   check(!(await page.$('[data-bulk]')), '"confirm all" is not offered when the list includes a run of everyday phrases');
   await page.click('[data-opencat=stalking]');
   check(!!(await page.$('[data-bulk]')), '"confirm all" is still offered for a short list of specific matches');
+  await page.click('[data-bulk]');
+  await page.waitForSelector('#dlgAsk[open]');
+  check(/Confirm all 2 as/.test(await page.textContent('#askTitle')), 'bulk confirm asks in an in-app dialog');
+  await page.click('#dlgAsk button[value=cancel]');
+  await page.waitForTimeout(200);
+  check(/To review \(2\)/.test(flat(await page.$eval('.review', (e) => e.innerText))), 'cancelling the dialog confirms nothing');
   await page.click('[data-opencat=monitoring]');
   const bulk = await page.$('[data-bulk]');
   if (bulk) await bulk.click(); else await page.click('.rrow [data-confirm]');
@@ -145,6 +151,19 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   console.log('DETAIL', flat(await page.$eval('#detail', (e) => e.innerText)).slice(0, 600));
   await page.check('#detail [data-setcat=stalking]');
   await page.waitForTimeout(300);
+  // Rename uses the in-app dialog, not the browser's prompt().
+  await page.click('#btnRename');
+  await page.waitForSelector('#dlgAsk[open]');
+  await page.fill('#askInput', 'Jordan (renamed)');
+  await page.click('#askOk');
+  await page.waitForTimeout(300);
+  check(/Jordan \(renamed\)/.test(await page.textContent('#threadHead h2')), 'a person can be renamed through the in-app dialog');
+  await page.click('#btnRename');
+  await page.waitForSelector('#dlgAsk[open]');
+  await page.fill('#askInput', '');
+  await page.click('#askOk');
+  await page.waitForTimeout(300);
+  check(/Jordan Ex/.test(await page.textContent('#threadHead h2')), 'clearing the name restores the imported one');
   await page.click('.tab[data-view=case]');
 
   // Brief PDF

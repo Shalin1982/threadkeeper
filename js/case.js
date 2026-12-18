@@ -213,7 +213,7 @@
           await saveIncident(out);
           resolve(out);
         } else if (d.returnValue === 'delete') {
-          if (confirm('Delete this incident? The messages stay; only the incident record is removed.')) await deleteIncident(inc.id);
+          if (await A.ask('Delete this incident?', 'The messages stay. Only the incident record is removed.', { ok: 'Delete', danger: true })) await deleteIncident(inc.id);
           resolve(null);
         } else resolve(null);
       };
@@ -703,7 +703,7 @@
       if (t.dataset.bulk) {
         const r = categoryItems(t.dataset.bulk);
         if (!bulkAllowed(r)) return;
-        if (!confirm(`Confirm all ${r.suggested.length} suggested messages as “${byId[t.dataset.bulk].label}”? Only do this if you have read them all; you can still un-confirm any of them later.`)) return;
+        if (!(await A.ask(`Confirm all ${r.suggested.length} as “${byId[t.dataset.bulk].label}”?`, 'Only do this if you have read every one of them. Each becomes a starred exhibit. You can un-confirm any of them later.', { ok: 'Confirm all' }))) return;
         A.busy('Updating…');
         for (const { it } of r.suggested) await setCat(it.id, t.dataset.bulk, true);
         A.busy(null); render(); return;

@@ -186,6 +186,16 @@
   <div class="dlg-actions"><button class="btn" id="chooseSkip">None of these</button></div>
 </dialog>
 
+<!-- Confirm / name prompt. Used in place of the browser's own confirm() and prompt() pop-ups. -->
+<dialog id="dlgAsk" class="dlg">
+  <h2 id="askTitle"></h2>
+  <p id="askText"></p>
+  <form method="dialog" class="form">
+    <label id="askInputWrap" class="hidden"><span id="askInputLabel"></span><input id="askInput" autocomplete="off"></label>
+    <div class="dlg-actions"><button class="btn" value="cancel" formnovalidate>Cancel</button><button class="btn primary" value="ok" id="askOk">OK</button></div>
+  </form>
+</dialog>
+
 <!-- Case details -->
 <dialog id="dlgCase" class="dlg wide">
   <h2>Case details</h2>

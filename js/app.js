@@ -493,7 +493,7 @@
 
   async function removeSource(id) {
     const src = S.sources.find((s) => s.id === id);
-    if (!src || !confirm(`Remove "${src.name}" and every message and call it imported? Your stars, tags and notes on them are removed too.`)) return;
+    if (!src || !(await ask('Remove this source?', `“${src.name}” and every message and call it imported will be removed from ThreadKeeper. Your stars, tags and notes on them are removed too. The original file is not touched.`, { ok: 'Remove', danger: true }))) return;
     busy('Removing…');
     const msgs = S.msgs.filter((m) => m.sourceId === id);
     const calls = S.calls.filter((c) => c.sourceId === id);
@@ -579,6 +579,32 @@
       $('chooseOptions').onclick = (e) => { const b = e.target.closest('[data-i]'); if (b) finish(options[+b.dataset.i]); };
       $('chooseSkip').onclick = () => finish(null);
       dlg.showModal();
+    });
+  }
+
+  /**
+   * In-app replacement for the browser's confirm() and prompt(), which freeze the page and cannot be styled or tested.
+   * Resolves true/false, or with opts.input set, the typed text (null when cancelled).
+   */
+  function ask(title, text, opts) {
+    const o = opts || {};
+    return new Promise((resolve) => {
+      const dlg = $('dlgAsk');
+      const wantInput = o.input !== undefined;
+      $('askTitle').textContent = title;
+      $('askText').textContent = text || '';
+      $('askText').classList.toggle('hidden', !text);
+      $('askInputWrap').classList.toggle('hidden', !wantInput);
+      $('askInputLabel').textContent = o.inputLabel || '';
+      $('askInput').value = wantInput ? o.input : '';
+      const okBtn = $('askOk');
+      okBtn.textContent = o.ok || 'OK';
+      okBtn.classList.toggle('danger', !!o.danger);
+      okBtn.classList.toggle('primary', !o.danger);
+      dlg.returnValue = '';
+      dlg.onclose = () => { const yes = dlg.returnValue === 'ok'; resolve(wantInput ? (yes ? $('askInput').value : null) : yes); };
+      dlg.showModal();
+      if (wantInput) { $('askInput').focus(); $('askInput').select(); }
     });
   }
 
@@ -736,7 +762,7 @@
       if (e.target.id === 'btnStarShown' || e.target.id === 'btnUnstarShown') {
         const on = e.target.id === 'btnStarShown';
         const items = threadItems().filter((m) => !(m.flags && m.flags.system));
-        if (items.length > 50 && !confirm(`${on ? 'Star' : 'Unstar'} all ${items.length.toLocaleString()} messages shown?`)) return;
+        if (items.length > 50 && !(await ask(`${on ? 'Star' : 'Unstar'} all ${items.length.toLocaleString()} messages shown?`, on ? 'Every one of them becomes a numbered exhibit.' : '', { ok: on ? 'Star all' : 'Unstar all' }))) return;
         busy('Updating…');
         for (const m of items) {
           const a = Object.assign({ id: m.id, star: false, tags: [], note: '' }, annOf(m.id), { star: on });
@@ -805,7 +831,7 @@
     });
 
     $('btnWipe').onclick = async () => {
-      if (!confirm('Delete every imported message, call, attachment, star, tag and note from this computer? This cannot be undone. Your phone and its backup are not affected.')) return;
+      if (!(await ask('Delete all ThreadKeeper data?', 'Every imported message, call, attachment, star, tag, note, incident and case detail is deleted from this browser. This cannot be undone. Your phone and its backup are not affected.', { ok: 'Delete everything', danger: true }))) return;
       await store.clearAll();
       S.session.clear(); S.urls.forEach((u) => URL.revokeObjectURL(u)); S.urls.clear(); S.convId = null;
       await loadAll(); refresh(); toast('All data deleted.');
@@ -816,7 +842,7 @@
     const c = S.convs.get(S.convId);
     if (!c) return;
     const cur = convTitle(c);
-    const v = prompt(c.isGroup ? 'Name for this group conversation:' : 'Name for this person (used everywhere they appear):', cur);
+    const v = await ask(c.isGroup ? 'Name this group conversation' : 'Name this person', c.isGroup ? '' : 'The name is used everywhere this person appears. Clear it to go back to the name from the import.', { input: cur, inputLabel: 'Name', ok: 'Save' });
     if (v == null) return;
     if (c.isGroup) { if (v.trim()) S.overrides.titles[c.id] = v.trim(); else delete S.overrides.titles[c.id]; }
     else { const k = c.participants[0].key; if (v.trim()) S.overrides.names[k] = v.trim(); else delete S.overrides.names[k]; }
@@ -881,7 +907,7 @@
   window.TK.app = { S, start };
   if (window.TK.caseUI) {
     window.TK.caseUI.init({
-      S, getItem, nameOf, label, convTitle, annOf, saveAnn, saveCaseInfo, attUrl, busy, toast, me, hydrate, openItem, choose, openCaseDialog,
+      S, getItem, nameOf, label, convTitle, annOf, saveAnn, saveCaseInfo, attUrl, busy, toast, me, hydrate, openItem, choose, ask, openCaseDialog,
       refreshItem: (id) => { if (S.view !== 'case') updateItemDom(id); }, renderDetail: () => { if (S.view !== 'case') renderDetail(); },
     });
   }
