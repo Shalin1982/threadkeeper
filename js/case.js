@@ -47,6 +47,7 @@
       order: { served: hasOrder(c) ? c.orderServed : null, respondent: orderRespondent(c) },
       confirmed: new Map([...A.S.ann].filter(([, a]) => (a.cats || []).length).map(([id, a]) => [id, a.cats])),
       stopTs: stop ? stop.ts : null,
+      from: /^\d{4}-\d{2}-\d{2}$/.test(c.patternsFrom || '') ? c.patternsFrom : null,
     };
   }
 
@@ -385,7 +386,10 @@
     if (c.orderServed && bindsThem) tiles.push([an.orderContacts.length.toLocaleString(), `contacts from ${name} since the order was served`, describeOrder(c)]);
     const max = Math.max(1, ...an.monthList.map((m) => Math.max(m.theirs, m.mine)));
     const monthName = (k) => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-    return `<div class="tiles">${tiles.map(([n, l, s]) => `<div class="tile"><b>${n}</b><span>${l}</span>${s ? `<small>${esc(s)}</small>` : ''}</div>`).join('')}</div>
+    const periodNote = an.from
+      ? `<p class="small">Counted from <b>${esc(fmt.shortDate(an.from))}</b>, the start date in your case details. ${an.excluded.toLocaleString()} earlier messages and calls are still in your records and can be read and starred, but are not counted here.</p>`
+      : `<p class="small warnc">These counts cover everything imported${an.first ? `, from ${esc(fmt.shortDate(an.first))} to ${esc(fmt.shortDate(an.last))}` : ''}. If you lived together for part of that time, set a start date in <b>Case details</b> (for example the date you separated). Everyday contact between people who live together says very little.</p>`;
+    return `${periodNote}<div class="tiles">${tiles.map(([n, l, s]) => `<div class="tile"><b>${n}</b><span>${l}</span>${s ? `<small>${esc(s)}</small>` : ''}</div>`).join('')}</div>
       ${an.trend ? `<p>Over the last three months, confirmed concerning behaviour is <b>${an.trend}</b> compared with the three months before.</p>` : ''}
       ${stopHtml(an)}
       ${hasOrder(c) && !resp ? '<p class="warnc">You have recorded a protection order but not who it protects. Choose that in <b>Case details</b>. Until then no contact is counted against the order.</p>' : ''}
@@ -561,7 +565,7 @@
     if (an) {
       const max = Math.max(1, ...an.monthList.map((m) => Math.max(m.theirs, m.mine)));
       const monthName = (k) => new Date(+k.slice(0, 4), +k.slice(5) - 1, 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
-      P.push(`${S('Contact patterns')}<p class="small">All messages and calls between me and ${esc(name)} found in the imported records, counted by month. “Confirmed” counts messages I reviewed and confirmed as one of the behaviours in this brief.</p>
+      P.push(`${S('Contact patterns')}<p class="small">${an.from ? `Messages and calls between me and ${esc(name)} from ${esc(fmt.shortDate(an.from))}, the start date I chose, counted by month. ${an.excluded.toLocaleString()} earlier messages and calls are in the records but are not counted here.` : `All messages and calls between me and ${esc(name)} found in the imported records, counted by month.`} “Confirmed” counts messages I reviewed and confirmed as one of the behaviours in this brief.</p>
         <table class="b-table b-bars"><thead><tr><th>Month</th><th>From ${esc(name)}</th><th>From me</th><th>Calls from ${esc(name)}</th><th>Confirmed</th></tr></thead><tbody>
         ${an.monthList.map((m) => `<tr><td>${esc(monthName(m.month))}</td><td><span class="pbar them" style="width:${(m.theirs / max) * 60}mm"></span> ${m.theirs}</td><td><span class="pbar me" style="width:${(m.mine / max) * 60}mm"></span> ${m.mine}</td><td>${m.calls}</td><td>${m.flagged || ''}</td></tr>`).join('')}
         </tbody></table>`);

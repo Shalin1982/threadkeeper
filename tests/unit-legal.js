@@ -75,6 +75,32 @@ const cats = (text) => L.scanText(text).map((h) => h.cat);
   eq(L.analyse(items, isTheirs, { order: { served: null, respondent: 'them' } }).orderContacts.length, 0, 'no service date: nothing is counted');
 })();
 
+/* ------------------------------------------------------------ fix 4: patterns are counted from a date the user chooses */
+
+(function patternPeriod() {
+  const items = [];
+  // Two years of everyday contact while living together, including late nights and runs of messages.
+  for (let mo = 1; mo <= 12; mo++) {
+    for (let d = 1; d <= 5; d++) items.push(msg(at(2023, mo, d, 23, 30), 'them', 'Are you still up? Can you bring the washing in'));
+    items.push(msg(at(2023, mo, 6, 8, 0), 'me', 'Morning'));
+  }
+  // After separation.
+  items.push(msg(at(2024, 6, 2, 10, 0), 'them', 'I will drop the kids at 3'));
+  items.push(msg(at(2024, 6, 2, 10, 5), 'me', 'Thanks'));
+  items.push(msg(at(2024, 6, 9, 23, 40), 'them', 'Call me'));
+  const all = L.analyse(items, isTheirs, {});
+  const since = L.analyse(items, isTheirs, { from: '2024-06-01' });
+  eq(all.lateNight.length, 61, 'with no start date every late-night message in the history is counted');
+  eq([since.theirs, since.mine, since.lateNight.length, since.bursts.length], [2, 1, 1, 0], 'with a start date only contact from that date is counted');
+  eq(since.excluded, 72, 'the number of earlier items left out is reported');
+  eq(since.first, at(2024, 6, 2, 10, 0), 'the period starts at the first counted item');
+  eq(all.trend, null, 'no trend is stated when nothing has been confirmed');
+  const confirmed = new Map([[items[items.length - 1].id, ['coercion']], [items[items.length - 3].id, ['coercion']]]);
+  ok(L.analyse(items, isTheirs, { confirmed }).trend !== null, 'a trend is only stated once there are confirmed items');
+  const early = [msg(at(2020, 1, 1, 9, 0), 'me', 'Please stop contacting me'), msg(at(2024, 6, 2, 10, 0), 'them', 'Hello')];
+  eq(L.analyse(early, isTheirs, { from: '2024-01-01' }).stopRequests.length, 1, 'stop-request candidates are still found before the start date');
+})();
+
 /* ------------------------------------------------------------ result */
 
 console.log(`${passed} passed, ${failures.length} failed`);

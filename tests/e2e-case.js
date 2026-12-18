@@ -74,6 +74,20 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   check(!/since the order was served \| Temporary/.test(asResp) && !/are dated on or after the day the order was served/.test(asResp), 'nothing is counted against the other party when the user is the respondent');
   check(/You are a respondent to this order/.test(asResp) && /you have sent or made 1 messages or calls/.test(asResp), 'the user sees their own contact since service (1 message), on screen only');
   check(/protecting Jordan Ex \(I am the respondent\)/.test(asResp), 'the order description says who it protects');
+  // Contact patterns are counted from a start date the user chooses (for example the date of separation).
+  const setFrom = async (v) => {
+    await page.click('#caseEdit');
+    await page.fill('#caseForm [name=patternsFrom]', v);
+    await page.click('#caseForm button[value=save]');
+    await page.waitForTimeout(400);
+    return flat(await page.$eval('#caseBody .csec:nth-child(4)', (e) => e.innerText));
+  };
+  check(/These counts cover everything imported/.test(asResp), 'with no start date the user is told the counts cover everything');
+  const fromFeb = await setFrom('2025-02-01');
+  console.log('FROM FEB', fromFeb.slice(0, 420));
+  check(/Counted from 1 Feb 2025/.test(fromFeb) && /\| 9 \| messages from Jordan Ex/.test(fromFeb) && /5 earlier messages and calls/.test(fromFeb), 'only contact from the start date is counted, and the rest is reported as left out');
+  await setFrom('');
+  check((await page.$$eval('#caseForm [name=relationship] option', (o) => o.map((x) => x.text))).some((t) => /Separated spouse/.test(t)), 'the relationship list has a separated-spouse option');
   const unset = await setProtects('');
   check(/not who it protects/.test(unset) && !/since the order was served \| Temporary/.test(unset), 'nothing is counted until the user says who the order protects');
   await setProtects('me');

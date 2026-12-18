@@ -251,10 +251,16 @@
    * opts: { order: {served, respondent}, confirmed: Map id→cats[], stopTs: ms the user confirmed they asked for contact to stop }
    *   order.respondent says who the order binds: 'them' (it protects the user), 'me' (the user is the respondent) or 'both'.
    *   Contact is only ever counted against the person the order binds. With no respondent recorded, nothing is counted.
+   *   from: 'YYYY-MM-DD' (or ms). Only contact on or after that date is counted, so years of everyday contact
+   *   between people who lived together are not presented as a pattern. Stop-request candidates are still
+   *   collected from the whole history, because the request may have been made earlier.
    */
-  function analyse(items, isTheirs, opts) {
+  function analyse(allItems, isTheirs, opts) {
     const o = opts || {};
+    const from = typeof o.from === 'number' ? o.from : o.from ? new Date(o.from + 'T00:00:00').getTime() : null;
+    const items = from ? allItems.filter((it) => it.ts >= from) : allItems;
     const res = {
+      from: from || null, excluded: allItems.length - items.length,
       total: items.length, theirs: 0, mine: 0, theirCalls: 0, missedFromThem: 0,
       months: new Map(), lateNight: [], bursts: [], callBursts: [], stopRequests: [], afterStop: [], orderContacts: [], myOrderContacts: [],
       first: items.length ? items[0].ts : null, last: items.length ? items[items.length - 1].ts : null,
@@ -290,7 +296,6 @@
       } else {
         res.mine++; m.mine++;
         flush();
-        if (!it._call && isStopRequest(it.text)) res.stopRequests.push(it.id); // candidates for the user to confirm
       }
       if (theirs && stopTs && it.ts > stopTs) res.afterStop.push(it.id);
       if (served && it.ts >= served) {
@@ -301,15 +306,18 @@
       if (cats && cats.length) m.flagged++;
     }
     flush(); flushCalls();
+    for (const it of allItems) if (!it._call && it.fromMe && isStopRequest(it.text)) res.stopRequests.push(it.id); // candidates for the user to confirm
     res.stop = stopTs ? { ts: stopTs } : null;
     res.monthList = [...res.months.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => Object.assign({ month: k }, v));
 
-    // Escalation: compare flagged behaviour in the most recent three months with the three before.
+    // Escalation: compare behaviour the user CONFIRMED in the most recent three months with the three before.
+    // Message volume plays no part, and nothing is said unless there are confirmed items to compare.
     const ml = res.monthList;
+    res.trend = null;
     if (ml.length >= 4) {
-      const recent = ml.slice(-3).reduce((n, x) => n + x.flagged + x.theirs / 1000, 0);
-      const before = ml.slice(-6, -3).reduce((n, x) => n + x.flagged + x.theirs / 1000, 0);
-      res.trend = recent > before * 1.5 && recent >= 2 ? 'increasing' : recent < before / 1.5 ? 'decreasing' : 'steady';
+      const recent = ml.slice(-3).reduce((n, x) => n + x.flagged, 0);
+      const before = ml.slice(-6, -3).reduce((n, x) => n + x.flagged, 0);
+      if (recent + before >= 2) res.trend = recent > before * 1.5 ? 'increasing' : recent < before / 1.5 ? 'decreasing' : 'steady';
     }
     return res;
   }
