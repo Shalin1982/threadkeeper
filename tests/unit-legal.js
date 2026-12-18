@@ -117,6 +117,102 @@ const cats = (text) => L.scanText(text).map((h) => h.cat);
   eq([an.lateNight.length, an.stopRequests.length, an.reactions], [0, 0, 1], 'reactions are not late-night messages or stop requests');
 })();
 
+/* ------------------------------------------------------------ fix 6: patterns match the behaviour, not everyday speech */
+
+// [message from the other party, expected categories]. All made up.
+const SCAN_CASES = [
+  // --- real examples of each category must still be found
+  ["I'm going to hurt you if you come near me", ['threats']],
+  ["If you take the kids to your mum's I will make you regret it. You'll never see them again.", ['threats', 'children']],
+  ["You're finished.", ['threats']],
+  ["You're dead", ['threats']],
+  ['Watch your back', ['threats']],
+  ["If you leave I'll kill myself", ['selfharm']],
+  ["You'll be sorry when I'm gone", ['selfharm']],
+  ['I will take the kids and you will never find us', ['children']],
+  ['I am keeping the kids for good', ['children']],
+  ["I won't bring them back on Sunday", ['children']],
+  ["I'll tell the kids what you did to this family", ['children']],
+  ['You are an unfit mother', ['children']],
+  ["You're a useless pathetic excuse for a mother", ['degrading']],
+  ['You have always been a pathetic little coward', ['degrading']],
+  ['You useless bitch', ['degrading']],
+  ['Pathetic.', ['degrading']],
+  ["You're so stupid", ['degrading']],
+  ['No one will ever believe you', ['degrading']],
+  ['Did you know the bank is useless but you are pathetic', ['degrading']],
+  ['I should not have called you an idiot yesterday', ['degrading']],
+  ['Why is your location off? Turn it back on now', ['monitoring']],
+  ['Who were you with last night', ['monitoring']],
+  ['I went through your phone while you were asleep', ['monitoring']],
+  ['I put an airtag in your car', ['monitoring']],
+  ["I've been tracking your phone all day", ['monitoring']],
+  ['I know where you were today. I saw your car at the shops at 2pm.', ['monitoring', 'stalking']],
+  ['Give me your phone passcode or I will tell everyone what you really are', ['monitoring', 'exposure']],
+  ["You're not allowed to see your sister anymore", ['isolation']],
+  ['Stop seeing your friends, they are the problem', ['isolation']],
+  ["You don't need money. I'll decide what you spend. I've cancelled your card.", ['economic']],
+  ["You won't get a cent from me", ['economic']],
+  ['You owe me $400 and I want it Friday', ['economic']],
+  ['Quit your job', ['economic']],
+  ['Answer your phone. Answer me NOW', ['coercion']],
+  ['Be home by six or else', ['coercion']],
+  ['You better be home by six', ['coercion']],
+  ["If you don't answer I'll come round", ['coercion']],
+  ["I'm outside your house", ['stalking']],
+  ['I will turn up at your work', ['stalking']],
+  ['I followed you to the gym', ['stalking']],
+  ["I'll smash your car", ['threats', 'property']],
+  ['I will get rid of the dog', ['property']],
+  ["I'll hurt the dog if you go", ['property']],
+  ["I'll post your photos if you don't come back", ['sexual']],
+  ["I'll tell your boss what you are like", ['exposure']],
+  ["I'll ruin your career", ['exposure']],
+
+  // --- everyday messages that used to be flagged
+  ['Which day would suit you better for the dentist, Tuesday or Thursday?', []],
+  ['Would the later train suit you better', []],
+  ['Pick whichever suits you better and I will fit in', []],
+  ['Hope you are feeling better today', []],
+  ["Can I borrow that book once you're finished!", []],
+  ["No rush, as long as you're finished by lunchtime", []],
+  ["Let me know when you're finished.", []],
+  ["You're dead right about the fence", []],
+  ["I'm going to come to the markets after work if the rain holds off", []],
+  ["I'm going to come to the school concert, save me a seat", []],
+  ['You owe me a coffee for that', []],
+  ['The bank is useless', []],
+  ['Did you know the bank is useless', []],
+  ['That referee was such a loser', []],
+  ['Some loser parked across our driveway again', []],
+  ['Ew, the bin smells disgusting', []],
+  ["You talk as if I'm a bitch for asking", []],
+  ['Some days you make me feel completely useless', []],
+  ['You made me feel like an idiot in front of your friends', []],
+  ['I feel like such a loser after that interview', []],
+  ['Your order has shipped. Tracking number ZZ000111222', []],
+  ['How are we tracking for the deadline', []],
+  ['The GPS reckons we are an hour out', []],
+  ['Parcel is ready to collect. Tracking no. 0000', []],
+  ['I know you were hoping for a sleep in', []],
+  ["I'll take the kids to the pool so you can rest", []],
+  ["I'll keep the kids home today, they both have colds", []],
+  ["If you don't want pasta I'll make rice", []],
+  ["If you don't mind I'll head off early", []],
+  ["Someone has to mow the lawn. If you don't I will", []],
+  ['I never meant to hurt you and I am sorry', []],
+  ["I'm not paying for parking again", []],
+  ["I'll tell them that dinner is at six", []],
+  ['Picking the kids up at 3 as agreed', []],
+];
+
+(function patterns() {
+  for (const [text, expected] of SCAN_CASES) eq(cats(text).sort(), expected.slice().sort(), `scan: ${text}`);
+  ok(SCAN_CASES.length >= 60, 'the fixture has at least 60 messages');
+  const hit = L.scanText('Did you know the bank is useless but you are pathetic')[0];
+  eq(hit.match, 'you are pathetic', 'when the first match is ruled out, a later match in the same message is still found');
+})();
+
 /* ------------------------------------------------------------ result */
 
 console.log(`${passed} passed, ${failures.length} failed`);

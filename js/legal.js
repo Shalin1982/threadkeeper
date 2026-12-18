@@ -98,17 +98,33 @@
   /*
    * Behaviour categories. Patterns are deliberately conservative phrases, matched case-insensitively
    * against messages written BY THE OTHER PARTY. Every match is only a suggestion for review.
+   *
+   * A pattern is a RegExp, or { re, unless, scope } where a match is dropped when `unless` also matches
+   * the sentence the match sits in (scope 'sentence', the default) or the matched text itself (scope 'match').
+   * `unless` exists because ordinary speech reuses these words: "which day suits you better", "let me know when
+   * you're finished", "I'll take the kids to the park". No lookbehind is used, so older Safari still loads the file.
    */
   const W = (s) => new RegExp(s, 'i');
+  const U = (s, unless, scope) => ({ re: W(s), unless: W(unless), scope: scope || 'sentence' });
+
+  const INSULT = '(slut|whore|bitch|cunt|skank|retard|psycho|piece of shit|loser|worthless|useless|pathetic|disgusting|scum|arsehole|asshole|dickhead|deadbeat|waste of space|idiot|moron)';
+  // An insult only counts when it is aimed at the reader. These drop the writer describing themselves ("you make me
+  // feel useless", "you talk as if I'm an idiot") and a third person or thing ("you know the bank is useless").
+  const NOT_AIMED = "\\b(i'?m|i am|i was|i feel|i felt|feel like|me feel|made me|makes? me|call(ed|ing|s)? me|like i'?m|think i'?m|say(ing)? i'?m|treat(ed|ing|s)? me like)\\b"
+    + `|\\b(?!you\\b|u\\b|ur\\b)[\\w’']+ (is|was|are|were|'s|being|looks?|sounds?|seems?)( (a|an|so|such|such a|really|pretty|totally|just|a bit|kind of|being))* ${INSULT}$`;
+
   const CATEGORIES = [
     {
       id: 'threats', label: 'Threats of violence or harm', laws: ['dfvpa8', 'fla4ab', 'cc334c'],
       help: 'Threats to hurt, kill or harm you, your children, family or others.',
       patterns: [
         W("\\b(i'?ll|i will|gonna|going to|i'?m going to)\\s+(kill|hurt|bash|smash|stab|strangle|choke|shoot|bury|destroy|end)\\s+(you|u|ya|him|her|them|the kids|your)"),
-        W("\\byou'?re (dead|gonna die|finished|going to die)\\b"), W('\\bwatch your back\\b'), W("\\byou('?ll| will) (regret|pay for) (this|it|that)\\b"),
+        U("\\byou'?re (dead|gonna die|going to die)\\b", "\\byou'?re dead (right|on|set|serious|tired|wrong|keen|last|centre|center|to me)\\b"),
+        // "You're finished." as a whole statement, not "let me know when you're finished" or "once you're finished at work".
+        U("\\byou'?re finished(?=\\s*([.!]|\\n|$))", "\\b(when|once|if|until|till|after|as|while|before|whenever|hope|sure|glad|see|know|think|reckon|bet|like|unless)\\b[^.!?\\n]*\\byou'?re finished"),
+        W('\\bwatch your back\\b'), W("\\byou('?ll| will) (regret|pay for) (this|it|that)\\b"),
         W("\\b(i'?ll|i will|gonna|going to) make (you|u) (pay|suffer|sorry|regret)\\b"), W('\\bnext time (i|you) won.?t be so lucky\\b'), W('\\bbreak your (neck|legs?|face|jaw)\\b'),
-        W('\\b(kill|hurt) (you|u) and\\b'), W("\\bno one (will|would) (find|miss) you\\b"),
+        W("\\bno one (will|would) (find|miss) you\\b"),
       ],
     },
     {
@@ -120,18 +136,26 @@
       id: 'children', label: 'Threats or control involving the children', laws: ['dfvpa11', 'fla4ab', 'fla4ab3', 'fla60cc'],
       help: 'Using the children to threaten, punish or control, refusing agreed time or handovers, or turning the children against a parent.',
       patterns: [
-        W("\\byou('?ll| will) never see (the |your |my |our )?(kids|children|son|daughter|baby|them) again\\b"), W("\\b(i'?ll|i will|gonna) (take|keep) (the |our |my )?(kids|children|baby)\\b"),
+        W("\\byou('?ll| will) never see (the |your |my |our )?(kids|children|son|daughter|baby|them) again\\b"),
+        // "I'll take the kids" as a threat, not an offer to take them to school, the park or home.
+        U("\\b(i'?ll|i will|gonna|going to) (take|keep) (the |our |my )?(kids|children|baby)\\b", "\\b(take|keep) (the |our |my )?(kids|children|baby) (to|for|out|with me to|swimming|shopping|home|back|over|tonight|tomorrow|today|this (morning|arvo|afternoon|weekend)|so (you|u)|if (you|u)|while (you|u)|busy|entertained|occupied|quiet)\\b"),
+        W("\\b(take|keep|taking|keeping) (the |our |my )?(kids|children|baby) (away|for good|forever|from (you|u)|off (you|u))\\b"),
         W("\\b(won'?t|will not|not) (bring|be bringing|return|drop) (them|the kids|the children|him|her) (back|off)\\b"), W("\\bno (more )?(handover|changeover|contact) (today|this week|this weekend|until)\\b"),
-        W('\\b(the kids|they) (hate|don.?t want|don.?t love) you\\b'), W("\\b(i'?ll|i will) tell (the kids|them) (what|that|about)\\b"), W('\\bunfit (mother|father|parent)\\b'),
+        W('\\b(the kids|they) (hate|don.?t want|don.?t love) you\\b'),
+        W("\\b(i'?ll|i will|gonna|going to) tell (the kids|the children|the boys|the girls|them) (what (you|u|a|kind)|the truth about|about (you|u|your)|that (you|u|your|their (mum|mom|mother|dad|father)))\\b"),
+        W('\\bunfit (mother|father|parent)\\b'),
         W("\\b(call|ring|report you to) (child safety|docs|child services)\\b"),
       ],
     },
     {
       id: 'degrading', label: 'Insults, degrading or derogatory language', laws: ['dfvpa11', 'fla4ab'],
-      help: 'Name-calling, humiliation and repeated derogatory taunts.',
+      help: 'Name-calling, humiliation and repeated derogatory taunts aimed at you.',
       patterns: [
-        W('\\b(slut|whore|bitch|cunt|skank|retard|psycho|piece of shit|pos|loser|worthless|useless|pathetic|disgusting|scum)\\b'),
-        W("\\b(you'?re|ur|you are) (so )?(stupid|crazy|insane|fat|ugly|a joke|nothing|nobody|mental|unhinged)\\b"),
+        // The insult has to follow a "you" in the same sentence, and not be about the writer or someone else.
+        U(`\\b(you|u|ur|you'?re|you are|your|yourself)\\b[^.!?\\n]{0,40}?\\b${INSULT}\\b`, NOT_AIMED, 'match'),
+        // A message that is nothing but name-calling: "Pathetic.", "Useless bitch".
+        W(`^\\W*(you |u )?((fucking|f'?ing|stupid|dumb|useless|pathetic|lazy|fat|ugly|little|absolute|total|selfish) )*${INSULT}\\W*$`),
+        W("\\b(you'?re|ur|you are) (so |such |a |an |being )*(stupid|crazy|insane|fat|ugly|a joke|nothing|nobody|mental|unhinged)\\b"),
         W("\\bno ?one (will|would) (ever )?(believe|want|love) you\\b"), W("\\b(nobody|no one) cares about you\\b"),
       ],
     },
@@ -140,8 +164,13 @@
       help: 'Checking where you are and who you are with, demanding photos or location, reading your phone or accounts, tracking.',
       patterns: [
         W('\\bwhere (are|r) (you|u)\\b'), W('\\bwho (are|were|r) (you|u) (with|talking to|texting|messaging)\\b'), W("\\b(send|share) (me )?(a )?(photo|pic|picture|video) of (where|who)\\b"),
-        W('\\b(share|turn on|send me) (your )?(location|live location|find my)\\b'), W("\\bi (saw|know) (you|u) (were|was|at|went)\\b"), W("\\bi know where (you|u|ya) (are|live|work|go)\\b"),
-        W('\\bi (checked|went through|read|looked at|logged into) your (phone|messages|texts|email|facebook|instagram|account|bank)\\b'), W("\\b(tracking|tracked|gps|air ?tag|tile tracker)\\b"),
+        W('\\b(share|turn on|send me) (your )?(location|live location|find my)\\b'),
+        W("\\bi (saw|know) (you|u) (were|was|went) (at|to|with|there|out|in)\\b"), W("\\bi know where (you|u|ya) (are|were|live|work|go|went|have been)\\b"),
+        W('\\bi (checked|went through|read|looked at|logged into) your (phone|messages|texts|email|facebook|instagram|account|bank)\\b'),
+        // Tracking a person or their things. A bare "tracking" or "GPS" is parcels, maps and "how is the job tracking".
+        W("\\b(i'?m|i am|i'?ve been|i have been|i was|i can|i'?ll be|been) (tracking|following) (you|u|your|ur)\\b"),
+        W("\\b(track|tracking|tracked) (your|ur) (phone|car|location|iphone|movements)\\b"),
+        W("\\b(air ?tag|tile tracker|gps tracker|tracker) (on|in|under|inside) (your|ur|the) (car|bag|phone|keys|handbag)\\b"), W("\\bi (put|hid|have|got) (an? )?(air ?tag|tracker|gps) (on|in|under|inside)\\b"),
         W("\\bwhy (didn'?t|haven'?t) you (answer|reply|respond|pick up)\\b"),
         W("\\b(your|ur) (location|find my|gps) (is |was )?(off|turned off|disabled)\\b"), W("\\bturn (your |ur )?(location|find my)( back)? on\\b"),
         W("\\b(give|send|tell) me (your |ur )?(phone |email |facebook |instagram )?(passcode|password|pin|login)\\b"),
@@ -162,8 +191,11 @@
       patterns: [
         W("\\b(i'?ll|i will|gonna|going to|i'?ve) (cut you off|stop (the |all )?(payments?|money|support|child support)|cancel your (card|account))\\b"),
         W("\\byou (won'?t|will not|wont) get (a cent|anything|a dollar|any money|nothing)\\b"), W("\\b(give|hand) me your (pay|wages|card|pin|password|money)\\b"),
-        W("\\b(quit|leave) your (job|work|study|course)\\b"), W("\\bnot (paying|giving you) (a cent|anything|for)\\b"), W("\\bit'?s my money\\b"),
-        W('\\b(you owe me|pay me back or)\\b'), W("\\b(froze|closed|emptied|took) (the|our|your) (account|card|savings)\\b"),
+        W("\\b(quit|leave) your (job|work|study|course)\\b"),
+        W("\\b(not|never) (paying|giving) (you|u) (a cent|anything|another cent|a dollar)\\b"), W("\\b(not|never) paying (for )?(you|your|ur|child support|the kids|them|a cent|another cent|anything)\\b"),
+        W("\\bit'?s my money\\b"),
+        // A debt demand with an amount or a threat, not the throwaway "you owe me".
+        W("\\byou owe me (\\$?\\d|money\\b|rent\\b)|\\bpay me back or\\b"), W("\\b(froze|closed|emptied|took) (the|our|your) (account|card|savings)\\b"),
         W("\\b(i'?ve|i have|i) (cancelled|canceled|stopped|blocked|frozen|froze) (your|ur|the) (card|account|access|phone)\\b"), W("\\bi('?ll| will)? decide (what|how much) (you|u) (spend|get|buy)\\b"),
         W("\\byou don'?t need (money|a job|your own (money|account))\\b"),
       ],
@@ -172,8 +204,12 @@
       id: 'coercion', label: 'Demands, ultimatums and coercion', laws: ['cc334c', 'dfvpa8', 'fla4ab'],
       help: 'Ultimatums, “or else”, deadlines with threatened consequences, demands for obedience.',
       patterns: [
-        W('\\bor else\\b'), W("\\b(you (have|got) until|last chance|final warning)\\b"), W("\\bdo (what|as) i (say|tell you)\\b"), W("\\byou (better|had better|'d better)\\b"),
-        W("\\bif you don'?t[^.?!]{0,60}\\b(i'?ll|i will|you'?ll|you will)\\b"), W("\\byou('?re| are) (mine|not going anywhere)\\b"),
+        W('\\bor else\\b'), W("\\b(you (have|got) until|last chance|final warning)\\b"), W("\\bdo (what|as) i (say|tell you)\\b"),
+        // "You better…" as a demand, not "which day suits you better" or "hope you're feeling better".
+        U("\\byou (better|had better|'d better)\\b", "\\b(suits?|suited|likes?|liked|knows?|knew|serves?|fits?|treats?|feels?|feeling|hear|see|understand|for|than|to|makes?|loves?|helps?)\\s+(you|u) better\\b|\\b(you|u) better\\s*\\?"),
+        // "If you don't … I'll …" as a consequence, not "if you don't mind I'll…" or "if you don't, I will" (do it myself).
+        U("\\bif you don'?t[^.?!\\n]{0,60}\\b(i'?ll|i will|you'?ll|you will)\\b", "\\bif you don'?t (mind|want|need|feel|like|have|get a chance|hear|know|think|remember|believe me)\\b|\\bif you don'?t,? (then )?i('?ll| will)\\s*$"),
+        W("\\byou('?re| are) (mine|not going anywhere)\\b"),
         W("\\b(answer|pick up|reply to) (me|your phone|my calls?)[ .,!]*(now|right now|immediately)\\b"),
       ],
     },
@@ -181,7 +217,11 @@
       id: 'stalking', label: 'Turning up, following or watching', laws: ['dfvpa11', 'cc33a', 'cc334c'],
       help: 'Saying they are outside, coming over uninvited, following or watching you.',
       patterns: [
-        W("\\bi'?m (outside|out the front|downstairs|at your (house|place|work|door|mum'?s))\\b"), W("\\b(i'?ll|i will|gonna|going to) (come|turn up|show up) (to|at|round|over)\\b"),
+        W("\\bi'?m (outside|out the front|downstairs|at your (house|place|work|door|mum'?s))\\b"),
+        // Coming to the reader's own place. "I'm going to come to the markets" and "I'll come to the shops" are not this.
+        W("\\b(i'?ll|i will|gonna|going to) (come|turn up|show up|rock up) (to|at|round to|around to|over to) (your|ur) (house|place|work|home|mum'?s|door|street|unit|apartment)\\b"),
+        W("\\b(turn|show|rock) up (at|to) (your|ur) (house|place|work|home|door)\\b"),
+        W("\\b(i'?m|i am) coming (over|to yours|to your (house|place|work|home))\\b[^.!?\\n]{0,40}\\b(like it or not|can'?t stop me|try and stop me)\\b"),
         W('\\bi (followed|have been following|was following|watched|have been watching|am watching|been watching) (you|u)\\b'), W("\\b(saw|seen) your car\\b"),
         W("\\bi'?m watching (you|u)\\b"),
       ],
@@ -225,14 +265,40 @@
 
   const byId = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
 
+  // Normalise every pattern to { re (global, so later matches are tried when the first is excluded), unless, scope, weak }.
+  for (const c of CATEGORIES) {
+    c.patterns = c.patterns.map((p) => {
+      const o = p instanceof RegExp ? { re: p } : p;
+      return { re: new RegExp(o.re.source, 'gi'), unless: o.unless || null, scope: o.scope || 'sentence', weak: !!o.weak };
+    });
+  }
+
+  function sentenceAround(text, index, length) {
+    let s = index, e = index + length;
+    while (s > 0 && !/[.!?\n]/.test(text[s - 1])) s--;
+    while (e < text.length && !/[.!?\n]/.test(text[e])) e++;
+    return text.slice(s, e);
+  }
+
+  /** First match of one pattern that is not ruled out by its `unless`. */
+  function firstMatch(p, text) {
+    p.re.lastIndex = 0;
+    let m;
+    while ((m = p.re.exec(text))) {
+      if (!m[0]) { p.re.lastIndex++; continue; }
+      if (!p.unless || !p.unless.test(p.scope === 'match' ? m[0] : sentenceAround(text, m.index, m[0].length))) return m[0];
+    }
+    return null;
+  }
+
   /** Suggest categories for one message: returns [{cat, match}] (empty when nothing matched). */
   function scanText(text) {
     if (!text) return [];
     const hits = [];
     for (const c of CATEGORIES) {
-      for (const re of c.patterns) {
-        const m = re.exec(text);
-        if (m) { hits.push({ cat: c.id, match: m[0] }); break; }
+      for (const p of c.patterns) {
+        const match = firstMatch(p, text);
+        if (match) { hits.push({ cat: c.id, match }); break; }
       }
     }
     return hits;
