@@ -147,7 +147,50 @@ code { background: #eef0f3; padding: 1px 4px; border-radius: 3px; font-size: 12p
 @keyframes spin { to { transform: rotate(360deg); } }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1d2430; color: #fff; padding: 9px 16px; border-radius: 8px; z-index: 60; }
 
-@media (max-width: 1000px) { .detail { display: none; } .sidebar { width: 250px; } }
+.mobile-only, .mobile-close { display: none !important; }
+.tab { white-space: nowrap; }
+
+@media (max-width: 1000px) {
+  .detail { display: none; }
+  .sidebar { width: 250px; }
+  .mobile-close { display: inline-block !important; float: right; }
+  .detail.open { display: block; position: fixed; left: 0; right: 0; bottom: 0; width: auto; max-height: 70vh; z-index: 40;
+    border-left: 0; border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.18); }
+}
+
+/* Phones: one column. The chat list shows first; opening a chat replaces it, with a back button. */
+@media (max-width: 700px) {
+  .mobile-only { display: inline-flex !important; }
+  .topbar { padding: 6px 10px; gap: 6px; }
+  .brand { font-size: 15px; }
+  .case-name { display: none; }
+  .tabs { order: 3; width: 100%; overflow-x: auto; }
+  .tab { padding: 6px 10px; }
+  .actions { margin-left: 0; width: 100%; order: 2; }
+  .actions .btn { flex: 1; justify-content: center; padding: 7px 6px; font-size: 13px; }
+  .sidebar { width: 100%; border-right: 0; }
+  #view-conversations .thread { display: none; }
+  #view-conversations.show-thread .sidebar { display: none; }
+  #view-conversations.show-thread .thread { display: flex; }
+  .thread-head { padding: 8px 10px; gap: 6px; }
+  .thread-head h2 { font-size: 16px; }
+  .thread-head .spacer { display: none; }
+  .thread-head > div { flex: 1 1 calc(100% - 90px); }
+  .thread-filters { display: none; padding: 8px 10px; }
+  #view-conversations.show-filters .thread-filters { display: flex; }
+  .thread-filters input[type=date], .tl-filters input[type=date] { width: 140px; }
+  .thread-filters input[type=search], .tl-filters input[type=search] { flex: 1 1 100%; }
+  .tl-filters { padding: 8px 10px; }
+  .tl-filters > span:first-child { font-size: 12px; }
+  .messages { padding: 8px 10px 30px; }
+  .bubble { max-width: 82%; }
+  .att img { max-width: 200px; }
+  .welcome { padding: 18px 14px; }
+  .welcome h1 { font-size: 22px; }
+  .cards { grid-template-columns: 1fr; }
+  .sources-wrap { padding: 14px; }
+  input, select, textarea { font-size: 16px !important; } /* stops iPhone zooming into fields */
+}
 
 /* ------------------------------------------------------------ Print / PDF */
 #print-root { display: none; }

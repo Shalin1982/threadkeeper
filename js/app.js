@@ -319,11 +319,12 @@
     }
     const st = convStats(c.id);
     const people = c.participants.map((p) => `${nameOf(p.key, p.raw)}${p.raw && nameOf(p.key, p.raw) !== prettyHandle(p.raw) ? ` (${prettyHandle(p.raw)})` : ''}`).join(', ');
-    $('threadHead').innerHTML = `<div><h2>${esc(convTitle(c))} <button class="icon-btn" id="btnRename" title="Rename">✎</button></h2>
+    $('threadHead').innerHTML = `<button class="btn small mobile-only" id="btnBack">‹ Chats</button><div><h2>${esc(convTitle(c))} <button class="icon-btn" id="btnRename" title="Rename">✎</button></h2>
       <div class="sub">${esc(people)} · ${kindLabel(c.kind)} · ${st.count.toLocaleString()} messages · ${esc(fmt.shortDate(st.first.ts))} – ${esc(fmt.shortDate(st.last.ts))}</div></div>
       <div class="spacer"></div>
       <button class="btn small" id="btnStarShown" title="Star every message currently shown by the filters">★ Star all shown</button>
       <button class="btn small" id="btnUnstarShown">Unstar shown</button>
+      <button class="btn small mobile-only" id="btnFilters">Filter</button>
       <button class="btn small primary" id="btnExportThread">Export conversation</button>`;
     const items = threadItems();
     $('threadCount').textContent = `${items.length.toLocaleString()} of ${st.count.toLocaleString()} shown`;
@@ -337,6 +338,7 @@
     S.convId = id; S.threadLimit = PAGE; S.selected = null;
     ['fFrom', 'fTo', 'fText'].forEach((k) => { $(k).value = ''; });
     $('fStarred').checked = false; $('fTag').value = '';
+    $('view-conversations').classList.add('show-thread');
     renderConvList(); renderThread(); renderDetail();
   }
 
@@ -421,6 +423,9 @@
   function renderDetail() {
     const box = detailBox();
     const it = S.selected ? getItem(S.selected) : null;
+    // On narrow screens the panel slides up from the bottom while an item is selected.
+    document.querySelectorAll('.detail.open').forEach((d) => d.classList.remove('open'));
+    box.classList.toggle('open', !!it);
     if (!it) {
       box.innerHTML = `<h3>Details</h3><p class="muted">Click a message or call to see its exact time, delivery details and source, and to add tags or a note.</p>
         <p class="muted">★ Star anything you want to rely on. Starred items get exhibit numbers (E1, E2, …) in date order, and can be exported on their own.</p>`;
@@ -433,7 +438,7 @@
       ['Type', `${it.direction} ${it.type.toLowerCase()}`], ['With', `${label(it)} (${prettyHandle(it.raw)})`], ['Time', fmt.iso(it.ts)],
       ['Duration', it.duration ? fmt.duration(it.duration) : 'Not answered'],
     ] : [
-      ['From', it.fromMe ? me() : `${label(it)}${it.senderRaw ? ` (${prettyHandle(it.senderRaw)})` : ''}`],
+      ['From', it.fromMe ? me() : `${label(it)}${it.senderRaw && prettyHandle(it.senderRaw) !== label(it) ? ` (${prettyHandle(it.senderRaw)})` : ''}`],
       ['Conversation', itemConvTitle(it)], ['Sent', fmt.iso(it.ts)], ['App', it.service],
       ...(it.delivered ? [['Delivered', fmt.iso(it.delivered)]] : []), ...(it.read ? [['Read', fmt.iso(it.read)]] : []),
       ...((it.atts || []).length ? [['Attachments', it.atts.map((x) => x.name).join(', ')]] : []),
@@ -441,7 +446,7 @@
     ];
     rows.push(['Source', src ? src.name : '—'], ['Record ID', it.id]);
     if (ex) rows.unshift(['Exhibit', `E${ex}`]);
-    box.innerHTML = `<h3>${it._call ? 'Call' : 'Message'}</h3>
+    box.innerHTML = `<h3>${it._call ? 'Call' : 'Message'} <button class="icon-btn mobile-close" id="dClose" title="Close">✕</button></h3>
       ${it.text ? `<div class="quote">${esc(it.text)}</div>` : ''}
       <button class="btn ${a.star ? 'primary' : ''}" data-star="${esc(it.id)}">${a.star ? '★ Starred as evidence' : '☆ Star as evidence'}</button>
       <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
@@ -712,6 +717,9 @@
       if (e.target.id === 'threadMore') { S.threadLimit += PAGE; renderThread(true); return; }
       if (e.target.id === 'tlMore') { S.tlLimit += PAGE; renderTimeline(true); return; }
       if (e.target.id === 'btnRename') return rename();
+      if (e.target.id === 'btnBack') { $('view-conversations').classList.remove('show-thread', 'show-filters'); S.selected = null; renderDetail(); return; }
+      if (e.target.id === 'btnFilters') { $('view-conversations').classList.toggle('show-filters'); return; }
+      if (e.target.id === 'dClose') { S.selected = null; document.querySelectorAll('.messages .selected').forEach((el) => el.classList.remove('selected')); renderDetail(); return; }
       if (e.target.id === 'btnExportThread') return openExport();
       if (e.target.id === 'btnStarShown' || e.target.id === 'btnUnstarShown') {
         const on = e.target.id === 'btnStarShown';
