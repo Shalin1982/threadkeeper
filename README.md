@@ -6,7 +6,9 @@ It runs entirely in your web browser from local files. **No messages are uploade
 
 ## Start it
 
-Open `index.html` in Chrome, Edge, Firefox or Safari (double-click it). Use a current desktop browser. Chrome or Edge is recommended for choosing a whole folder and for the page numbers in PDFs.
+Online: **https://shalin1982.github.io/threadkeeper/** (published with GitHub Pages from the `main` branch). The page loads from GitHub, but everything you import stays in that browser on that device.
+
+Offline: download this repository and open `index.html` in Chrome, Edge, Firefox or Safari (double-click it). Use a current desktop browser. Chrome or Edge is recommended for choosing a whole folder and for the page numbers in PDFs.
 
 ## What it can import
 
