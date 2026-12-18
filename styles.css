@@ -222,6 +222,12 @@ details.law { font-size: 13px; margin: 3px 0; }
 details.law summary { cursor: pointer; color: var(--accent); }
 details.law p { margin: 4px 0 8px 14px; color: #333; }
 .seg { display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0; align-items: center; }
+.ownsec { border-color: #e6c48f; background: #fffdf8; }
+.owncat { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin: 6px 0; background: #fff; }
+.owncat summary { cursor: pointer; }
+.ownrow { border-top: 1px solid var(--line); padding: 6px 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.ownsec > .ownrow { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; margin: 6px 0; background: #fff; }
+.ownrow .rtext { white-space: pre-wrap; overflow-wrap: anywhere; }
 .weakbox { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px; margin: 10px 0; font-size: 13px; background: #fafbfc; }
 .weakbox details { margin-top: 4px; }
 .weakmonths { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 4px; color: var(--muted); }

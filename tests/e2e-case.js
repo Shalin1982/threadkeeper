@@ -58,8 +58,8 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   await page.waitForTimeout(300);
   const pat1 = flat(await page.$eval('#caseBody .csec:nth-child(4)', (e) => e.innerText));
   console.log('STOP CONFIRMED', pat1.slice(0, 600));
-  check(/14 \| contacts after you asked them to stop/.test(pat1), '14 contacts counted after the confirmed stop date');
-  check(/14 \| contacts from Jordan Ex since the order was served/.test(pat1), 'their contact since service is counted when they are the respondent');
+  check(/15 \| contacts after you asked them to stop/.test(pat1), '15 contacts counted after the confirmed stop date');
+  check(/15 \| contacts from Jordan Ex since the order was served/.test(pat1), 'their contact since service is counted when they are the respondent');
   await page.screenshot({ path: OUT + '/case-overview.png', fullPage: true });
 
   // The order only counts against the person it binds. When the user is the respondent, the other party's messages are not breaches.
@@ -72,7 +72,7 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   };
   const asResp = await setProtects('them');
   check(!/since the order was served \| Temporary/.test(asResp) && !/are dated on or after the day the order was served/.test(asResp), 'nothing is counted against the other party when the user is the respondent');
-  check(/You are a respondent to this order/.test(asResp) && /you have sent or made 1 messages or calls/.test(asResp), 'the user sees their own contact since service (1 message), on screen only');
+  check(/You are a respondent to this order/.test(asResp) && /you have sent or made 3 messages or calls/.test(asResp), 'the user sees their own contact since service (3 messages), on screen only');
   check(/protecting Jordan Ex \(I am the respondent\)/.test(asResp), 'the order description says who it protects');
   // Contact patterns are counted from a start date the user chooses (for example the date of separation).
   const setFrom = async (v) => {
@@ -85,7 +85,7 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   check(/These counts cover everything imported/.test(asResp), 'with no start date the user is told the counts cover everything');
   const fromFeb = await setFrom('2025-02-01');
   console.log('FROM FEB', fromFeb.slice(0, 420));
-  check(/Counted from 1 Feb 2025/.test(fromFeb) && /\| 12 \| messages from Jordan Ex/.test(fromFeb) && /9 earlier messages and calls/.test(fromFeb), 'only contact from the start date is counted, and the rest is reported as left out');
+  check(/Counted from 1 Feb 2025/.test(fromFeb) && /\| 13 \| messages from Jordan Ex/.test(fromFeb) && /9 earlier messages and calls/.test(fromFeb), 'only contact from the start date is counted, and the rest is reported as left out');
   await setFrom('');
   check((await page.$$eval('#caseForm [name=relationship] option', (o) => o.map((x) => x.text))).some((t) => /Separated spouse/.test(t)), 'the relationship list has a separated-spouse option');
   const unset = await setProtects('');
@@ -166,6 +166,13 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   check(/Jordan Ex/.test(await page.textContent('#threadHead h2')), 'clearing the name restores the imported one');
   await page.click('.tab[data-view=case]');
 
+  // The user's own side: same scan on their messages, and requests the other party made about contact. On screen only.
+  const own = flat(await page.$eval('#caseBody .ownsec', (e) => e.innerText));
+  console.log('OWN SIDE', own.slice(0, 900));
+  check(/never printed, exported or added to the brief/.test(own), 'the own-side section says it is never printed');
+  check(/messages you sent Jordan Ex one to one\. 1 matched/.test(own) && /Insults, degrading or derogatory language \(1\)/.test(own), 'the same scan finds the insult in the user\'s own message');
+  check(/keep all communication to email/.test(own) && /After this you sent 2 messages/.test(own), 'a request from the other party is listed with what the user sent afterwards');
+
   // Brief PDF
   await page.evaluate(() => { window.print = () => { window.__printed = true; }; });
   // Without the declaration the brief is a DRAFT and says how many suggestions are unreviewed.
@@ -182,6 +189,7 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   await page.click('#briefPdf');
   await page.waitForFunction(() => window.__printed, null, { timeout: 15000 });
   check(!(await page.$eval('#print-root .brief', (e) => e.classList.contains('draft'))), 'a declared brief is not marked DRAFT');
+  check(!/How the other side may read/.test(await page.$eval('#print-root', (e) => e.innerText)) && !/pathetic liar/.test(await page.$eval('#print-root', (e) => e.innerText)), 'nothing from the own-side section is in the brief');
   const briefText = await page.$eval('#print-root', (e) => e.innerText);
   console.log('BRIEF', flat(briefText).slice(0, 6000));
   await page.emulateMedia({ media: 'print' });

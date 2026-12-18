@@ -264,6 +264,16 @@ const SCAN_CASES = [
   eq(L.scanThread(mixed, (m) => m.fromMe, (m) => !m.fromMe).hits.size, 1, 'the same function can scan the other side of the thread');
 })();
 
+/* ------------------------------------------------------------ fix 10: requests the other party made about contact */
+
+(function contactRequests() {
+  const yes = ['From now on, keep all communication to email.', 'Please stop texting me', 'Please use the parenting app for anything about the kids', 'Talk to my lawyer',
+    "Please don't call me at work", 'I have asked you not to message me', "I'm blocking your number", 'Email me instead', 'Leave me alone'];
+  const no = ['I left a note in the parenting app about swimming', 'Can you email the school about the excursion', 'I will call you after work', 'Thanks for the email'];
+  for (const t of yes) ok(L.isContactRequest(t), `contact request: ${t}`);
+  for (const t of no) ok(!L.isContactRequest(t), `not a contact request: ${t}`);
+})();
+
 /* ------------------------------------------------------------ result */
 
 console.log(`${passed} passed, ${failures.length} failed`);

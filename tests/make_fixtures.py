@@ -182,6 +182,10 @@ case=[  # (time, type 1=received 2=sent, body)
  (bne(2025,3,7,21,10),1,'Where are you??'),
  (bne(2025,3,7,21,20),1,"Why aren't you answering"),
  (bne(2025,3,9,9,0),2,'The kids are fine. Please use the lawyer.'),
+ # For the "how the other side may read this thread" check: a request from them, and the user's own side.
+ (bne(2025,3,10,8,0),1,'Please keep all communication to email from now on.'),
+ (bne(2025,3,10,8,30),2,'Fine. But you are a pathetic liar and you know it.'),
+ (bne(2025,3,11,9,0),2,'Can you confirm pick up on Friday'),
 ]
 open(os.path.join(OUT,'case-sms.xml'),'w').write('<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n<smses count="%d">\n'%len(case)+''.join(
  f'<sms protocol="0" address="{J}" date="{t}" type="{ty}" body="{_html.escape(b, quote=True)}" contact_name="Jordan Ex" />\n' for t,ty,b in case)+'</smses>')

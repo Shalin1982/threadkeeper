@@ -104,6 +104,61 @@
   }
   function weakStats(catId) { scan(); return (C.weak || {})[catId] || null; }
 
+  /* ------------------------------------------------------------ the user's own side (shown on screen only, never printed) */
+
+  /** One-to-one conversations with the other party. Group chats are left out: messages there are not addressed to them alone. */
+  function directLists() {
+    const convs = partyConvs();
+    return [...A.S.byConv].filter(([id]) => convs.has(id) && !convs.get(id).isGroup).map(([, list]) => list);
+  }
+
+  /** The same scan, run on the user's own messages to the other party, plus requests the other party made about contact. */
+  function ownSide() {
+    const keys = otherKeys();
+    const key = `${A.S.msgs.length}|${A.S.calls.length}|${[...keys].join()}`;
+    if (C.ownCache && C.ownKey === key) return C.ownCache;
+    const res = { hits: new Map(), weak: {}, sent: 0, requests: [] };
+    for (const list of directLists()) {
+      legal.scanThread(list, (m) => m.fromMe, (m) => isTheirs(m), res);
+      for (const m of list) {
+        if (m.fromMe && !legal.isReaction(m) && !(m.flags && m.flags.system)) res.sent++;
+        else if (isTheirs(m) && !legal.isReaction(m) && legal.isContactRequest(m.text)) res.requests.push(m);
+      }
+    }
+    // How much the user sent after each request, to the end of the records.
+    const mine = directLists().flat().filter((m) => m.fromMe && !legal.isReaction(m) && !(m.flags && m.flags.system)).map((m) => m.ts);
+    const myCalls = A.S.calls.filter((c) => keys.has(c.key) && c.direction === 'outgoing').map((c) => c.ts);
+    res.requests.sort((a, b) => a.ts - b.ts);
+    res.after = new Map(res.requests.map((r) => [r.id, { msgs: mine.filter((t) => t > r.ts).length, calls: myCalls.filter((t) => t > r.ts).length }]));
+    C.ownCache = res; C.ownKey = key;
+    return res;
+  }
+
+  function ownSideHtml() {
+    const keys = otherKeys();
+    const name = esc(otherName());
+    let h = `<section class="csec ownsec"><h2>5. How the other side may read this thread</h2>
+      <p class="muted">${keys.size ? name : 'The other party'} has the same messages and can put them in front of a court. Before you rely on a thread, look at how your own side reads. <b>This section is only shown on screen. It is never printed, exported or added to the brief.</b></p>`;
+    if (!keys.size) return `${h}<p class="muted">Choose the other party in your case details first.</p></section>`;
+    const own = ownSide();
+    const byCat = CATEGORIES.map((cat) => ({ cat, items: [...own.hits].filter(([, hs]) => hs.some((x) => x.cat === cat.id)).map(([id, hs]) => ({ it: A.getItem(id), match: hs.find((x) => x.cat === cat.id).match })).filter((x) => x.it).sort((a, b) => a.it.ts - b.it.ts) })).filter((x) => x.items.length);
+    const weakTotal = Object.values(own.weak).reduce((n, w) => n + w.total, 0);
+    h += `<h3>Your own messages, checked the same way</h3>
+      <p class="small">The same word matching was run on the ${own.sent.toLocaleString()} messages you sent ${name} one to one. ${own.hits.size ? `<b>${own.hits.size.toLocaleString()}</b> matched.` : 'None matched.'} A match is not a finding. Read each one in its conversation, as the other side will.${weakTotal ? ` Everyday phrases such as “where are you” appeared ${weakTotal.toLocaleString()} times and are not listed.` : ''}</p>
+      ${byCat.map(({ cat, items }) => `<details class="owncat"><summary><b>${esc(cat.label)}</b> (${items.length})</summary>
+        ${items.slice(0, 30).map(({ it, match }) => `<div class="ownrow"><span class="muted small">${esc(fmt.dateTime(it.ts))}</span><div class="rtext">${highlight((it.text || '').slice(0, 500), match)}</div><button class="btn small" data-owngoto="${esc(it.id)}">Open in conversation</button></div>`).join('')}
+        ${items.length > 30 ? `<p class="small muted">${items.length - 30} more not shown. Search the conversation to find them.</p>` : ''}</details>`).join('')}
+      <h3>Requests ${name} made about contact</h3>`;
+    if (!own.requests.length) h += `<p class="small muted">No message from ${name} asking you to stop contact, or to use email, an app or lawyers, was found by word matching. That does not mean none was made.</p>`;
+    else {
+      h += `<p class="small">${own.requests.length} message${own.requests.length > 1 ? 's' : ''} from ${name} may be a request to stop contact or to use another channel. If you kept messaging afterwards, the other side may present that as repeated contact. Tell your solicitor, and be ready to explain why the contact was needed (for example arranging time with children).</p>
+        ${own.requests.slice(0, 15).map((r) => { const a = own.after.get(r.id); return `<div class="ownrow"><span class="muted small">${esc(fmt.dateTime(r.ts))}</span><div class="rtext">${esc((r.text || '').slice(0, 500))}</div>
+          <div class="small">After this you sent <b>${a.msgs.toLocaleString()}</b> message${a.msgs === 1 ? '' : 's'}${a.calls ? ` and made <b>${a.calls.toLocaleString()}</b> call${a.calls === 1 ? '' : 's'}` : ''}.</div><button class="btn small" data-owngoto="${esc(r.id)}">Open in conversation</button></div>`; }).join('')}
+        ${own.requests.length > 15 ? `<p class="small muted">${own.requests.length - 15} more not shown.</p>` : ''}`;
+    }
+    return `${h}</section>`;
+  }
+
   /** How many messages still carry a suggestion the user has neither confirmed nor marked not relevant. */
   function unreviewedCount() {
     let n = 0;
@@ -290,8 +345,11 @@
         <div class="small muted">${(i.cats || []).map(catLabel).map(esc).join(' · ')}${(i.itemIds || []).length ? ` · ${i.itemIds.length} linked item(s)` : ''}${i.childrenPresent ? ' · children present/affected' : ''}${i.reported ? ` · reported to ${esc(i.reported)}` : ''}</div>
         ${i.description ? `<div class="small">${esc(i.description.slice(0, 220))}${i.description.length > 220 ? '…' : ''}</div>` : ''}</div>`).join('')}</div>` : '<p class="muted">No incidents recorded yet.</p>'}</section>`;
 
-    // 5. Brief
-    h += `<section class="csec"><h2>5. Brief for your solicitor</h2>
+    // 5. The user's own side (on screen only)
+    h += ownSideHtml();
+
+    // 6. Brief
+    h += `<section class="csec"><h2>6. Brief for your solicitor</h2>
       <p class="muted">Creates a structured PDF a lawyer can work from: case summary, chronology, contact patterns, your evidence grouped by behaviour with the relevant law, incidents in your words, and every exhibit shown with the messages around it so nothing is taken out of context. Finish with “Save as PDF” in the print window, then email or upload it to your solicitor.</p>
       <form id="briefForm" class="form brief-opts">
         <label class="chk"><input type="checkbox" name="patterns" checked> Contact pattern analysis</label>
@@ -723,6 +781,7 @@
         await A.saveCaseInfo({ stopItemId: '', stopManual: when, stopHow: $('stopManualHow').value.trim() });
         render(); return;
       }
+      if (t.dataset.owngoto) { A.openItem(t.dataset.owngoto); return; }
       if (t.id === 'caseEdit') { A.openCaseDialog(); return; }
       if (t.id === 'incNew') { const inc = await editIncident(newIncidentFrom(null)); if (inc) render(); return; }
       const ei = t.closest('[data-editinc]');
@@ -783,7 +842,7 @@
   }
 
   function init(api) { A = api; bind(); }
-  function invalidate() { C.scanCache = null; }
+  function invalidate() { C.scanCache = null; C.ownCache = null; }
 
   window.TK.caseUI = { init, render, detailHtml, invalidate, partyItems, isTheirs, scan, categoryItems, chronology, catLabel };
 })();

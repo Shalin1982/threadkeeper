@@ -268,6 +268,22 @@
     W("\\b(only )?contact (me )?(only )?(through|via) (my )?(lawyer|solicitor)\\b"), W("\\bno (further )?contact\\b"), W("\\bi (do not|don'?t) want (any )?(more )?contact\\b"),
   ];
 
+  /**
+   * Wording the OTHER party may have used to ask for contact to stop or to move to another channel
+   * (email, a parenting app, lawyers). Used only for the on-screen "how the other side may read this thread"
+   * check, so the user can see requests they may have kept messaging after.
+   */
+  const CONTACT_REQUESTS = STOP_REQUESTS.concat([
+    W("\\b(keep|stick|put|limit) (things|it|this|everything|communication|contact|all communication|all contact|our communication) (to|on|in|by|via|through) (email|writing|the app|the parenting app|text|lawyers|solicitors)\\b"),
+    W("\\b(email|message) me (only|instead)\\b"), W("\\b(only|just) (email me|use email|use the app)\\b"),
+    W("\\b(use|through|via) (the )?(parenting app|co-?parenting app|ofw|our ?family ?wizard|talking parents|appclose)\\b"),
+    W("\\b(talk|speak|go|goes|communicate) (to|through|via) (my )?(lawyer|solicitor)\\b"), W("\\b(stop|quit) (texting|messaging|calling|contacting|emailing)( me)?\\b"),
+    W("\\bplease (do not|don'?t|stop)\\b[^.!?\\n]{0,30}\\b(text|texting|message|messaging|call|calling|contact|contacting|come|coming)\\b"),
+    W("\\bi('?ve| have)? (already )?asked you (not )?to\\b[^.!?\\n]{0,30}\\b(stop|text|message|call|contact|email)\\b"),
+    W("\\b(i'?m|i am|i'?ve|i have) block(ing|ed) (you|your number)\\b"),
+  ]);
+  function isContactRequest(text) { return !!text && CONTACT_REQUESTS.some((re) => re.test(text)); }
+
   const byId = Object.fromEntries(CATEGORIES.map((c) => [c.id, c]));
   function monthKey(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
 
@@ -460,5 +476,5 @@
   const DISCLAIMER = 'ThreadKeeper highlights possible indicators by matching words and patterns. It does not decide whether any conduct is domestic or family violence or breaks any law, and it can miss things or flag innocent messages. The law summaries are plain-English summaries of Queensland and Commonwealth law, not the statutory text, and are not legal advice: check the current authorised legislation and get advice from a lawyer.';
 
   window.TK = window.TK || {};
-  window.TK.legal = { LAWS, CATEGORIES, byId, scanText, scanThread, WEAK_RUN, isStopRequest, isReaction, analyse, SUPPORT, DISCLAIMER, monthKey, DAY };
+  window.TK.legal = { LAWS, CATEGORIES, byId, scanText, scanThread, WEAK_RUN, isStopRequest, isContactRequest, isReaction, analyse, SUPPORT, DISCLAIMER, monthKey, DAY };
 })();
