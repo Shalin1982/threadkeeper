@@ -339,10 +339,19 @@
       <div class="law-refs">${cat.laws.map((l) => `<details class="law"><summary>${esc(LAWS[l].cite)} – ${esc(LAWS[l].title)}</summary><p>${esc(LAWS[l].summary)}</p></details>`).join('')}</div>
       ${weakHtml(catId)}
       <div class="seg">${['suggested', 'confirmed', 'dismissed'].map((k) => `<button class="btn small${C.show === k ? ' primary' : ''}" data-show="${k}">${k === 'suggested' ? 'To review' : k === 'confirmed' ? 'Confirmed' : 'Not relevant'} (${r[k].length})</button>`).join('')}
-        ${C.show === 'suggested' && r.suggested.length > 1 ? `<span style="flex:1"></span><button class="btn small" data-bulk="${catId}">Confirm all ${r.suggested.length} shown…</button>` : ''}</div>
+        ${C.show === 'suggested' && bulkAllowed(r) ? `<span style="flex:1"></span><button class="btn small" data-bulk="${catId}">Confirm all ${r.suggested.length}…</button>` : ''}</div>
       ${shown.length ? shown.map(({ it, match }) => reviewRow(it, match, catId)).join('') : `<p class="muted">Nothing here.</p>`}
       ${list.length > shown.length ? `<p><button class="btn small" data-more="1">Show more (${list.length - shown.length} left)</button></p>` : ''}
     </div>`;
+  }
+
+  /**
+   * "Confirm all" is only offered for a short list of specific matches. It is never offered when the list is long
+   * or includes runs of everyday phrases, because those have to be read one at a time to mean anything.
+   */
+  const BULK_MAX = 20;
+  function bulkAllowed(r) {
+    return r.suggested.length > 1 && r.suggested.length <= BULK_MAX && !r.suggested.some(({ it }) => (scan().get(it.id) || []).some((h) => h.run));
   }
 
   /** Everyday phrases for a category: a count by month, never a list. Runs without a reply are in the review list. */
@@ -693,6 +702,7 @@
       }
       if (t.dataset.bulk) {
         const r = categoryItems(t.dataset.bulk);
+        if (!bulkAllowed(r)) return;
         if (!confirm(`Confirm all ${r.suggested.length} suggested messages as “${byId[t.dataset.bulk].label}”? Only do this if you have read them all; you can still un-confirm any of them later.`)) return;
         A.busy('Updating…');
         for (const { it } of r.suggested) await setCat(it.id, t.dataset.bulk, true);

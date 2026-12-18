@@ -105,6 +105,10 @@ const check = (cond, what) => { console.log(cond ? 'PASS' : 'FAIL', what); if (!
   check(/5 everyday phrases/.test(mon), 'five everyday phrases are counted');
   check(/To review \(6\)/.test(mon) && (mon.match(/One of 3 similar messages/g) || []).length === 3, 'three specific matches and the run of three are listed, the two answered ones are not');
   check(!/Liked “Ok see you then”/.test(flat(await page.$eval('#caseBody', (e) => e.innerText))), 'the reaction is not listed anywhere in the review');
+  check(!(await page.$('[data-bulk]')), '"confirm all" is not offered when the list includes a run of everyday phrases');
+  await page.click('[data-opencat=stalking]');
+  check(!!(await page.$('[data-bulk]')), '"confirm all" is still offered for a short list of specific matches');
+  await page.click('[data-opencat=monitoring]');
   const bulk = await page.$('[data-bulk]');
   if (bulk) await bulk.click(); else await page.click('.rrow [data-confirm]');
   await page.waitForTimeout(300);
